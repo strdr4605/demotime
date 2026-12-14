@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DemoTime Onboarding: Explore or Guided</title>
+<style>
+  :root {
+    --ink: #1b1f24; --text: #3d444d; --muted: #59636e; --quiet: #6e7781; --line: #e3e6ea; --edge: #d5dae0; --wash: #f3f5f7;
+    --accent: #1f6feb; --accent-wash: rgba(31, 111, 235, 0.1); --ok: #1a7f37; --ok-wash: #e7f5eb; --ok-edge: #a9dbb7;
+    --sheet-shadow: 0 1px 2px rgba(16, 24, 40, 0.07), 0 14px 34px -10px rgba(16, 24, 40, 0.32);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: #eceef1; }
+  main { max-width: 900px; margin: 0 auto; padding: 36px 16px 80px; }
+  h1 { font-size: 22px; line-height: 1.25; font-weight: 680; letter-spacing: -0.015em; text-wrap: balance; }
+  .sub { margin-top: 6px; color: var(--muted); max-width: 70ch; }
+  .rules { margin-top: 14px; padding: 12px 16px 12px 34px; background: #fff; border: 1px solid var(--edge); border-radius: 12px; font-size: 13px; color: var(--text); }
+  .rules li + li { margin-top: 4px; }
+  .rules b { color: var(--ink); font-weight: 600; }
+  svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; white-space: nowrap; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  kbd { font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 5px; border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; background: var(--wash); color: var(--text); }
+
+  /* Fake page with tabs */
+  .stage { position: relative; height: 520px; margin-top: 14px; overflow: hidden; border-radius: 12px; border: 1px solid var(--edge); background: #f4f3ee; font-family: "Times New Roman", serif; color: #444; }
+  .tab { position: absolute; top: 16px; border: 1px solid #ccc; background: #fafaf6; font: 14px "Times New Roman", serif; color: #444; padding: 6px 12px; border-radius: 2px; cursor: pointer; transition: background-color .2s, border-color .2s; }
+  .tab:hover { background: #fff; }
+  .tab.on { background: #fff; border-color: #f07c22; border-bottom-color: #fff; color: #222; }
+  .pane { position: absolute; left: 18px; right: 18px; top: 52px; height: 340px; background: #fff; border: 1px solid #ddd; }
+  .form { position: absolute; inset: 0; }
+  .lbl { position: absolute; font-size: 14px; color: #555; }
+  .sel, .inp { position: absolute; width: 250px; height: 30px; border: 1px solid #bbb; background: #fff; font-size: 14px; padding: 5px 8px; }
+  .sel::after { content: "▾"; position: absolute; right: 8px; color: #666; }
+  .inp { color: #999; }
+  .chk { position: absolute; width: 16px; height: 16px; border: 1px solid #999; background: #fff; }
+  .gl { position: absolute; height: 24px; width: 250px; background: #f6f5f1; border: 1px solid #ddd; }
+  .btn { position: absolute; padding: 6px 18px; border: 1px solid #aaa; background: #f0f0f0; font-size: 14px; }
+  .btn.primary { background: #f07c22; border-color: #d96a12; color: #fff; }
+
+  .layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+  .ring { position: absolute; z-index: 6; pointer-events: none; border: 2px solid var(--accent); border-radius: 8px; background: rgba(31, 111, 235, 0.06); box-shadow: 0 0 0 4px rgba(31, 111, 235, 0.16), 0 0 0 3000px rgba(16, 24, 40, 0); transition: box-shadow .35s; }
+  .ring.dim { box-shadow: 0 0 0 4px rgba(31, 111, 235, 0.16), 0 0 0 3000px rgba(16, 24, 40, 0.22); }
+  .ring.away { border-style: dashed; background: rgba(31, 111, 235, 0.03); }
+
+  /* Mini card */
+  .tip { position: absolute; z-index: 7; width: 250px; pointer-events: none; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); transform-origin: 0 50%; }
+  .tb { position: relative; padding: 10px 12px; background: #fff; border: 1px solid var(--edge); border-radius: 12px; box-shadow: var(--sheet-shadow); }
+  .th { display: flex; align-items: center; gap: 8px; }
+  .th b { font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
+  .tn { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 11.5px; font-weight: 700; }
+  .tn.away { background: #fff; color: var(--accent); border: 1.5px dashed var(--accent); }
+  .tb p { margin-top: 4px; font-size: 12.5px; line-height: 1.45; color: var(--text); }
+  .notch { position: absolute; width: 12px; height: 12px; background: #fff; border: 0 solid var(--edge); transform: rotate(45deg); }
+  [data-side="right"] .notch { left: -6px; top: calc(var(--notch) - 6px); border-left-width: 1px; border-bottom-width: 1px; border-bottom-left-radius: 3px; }
+  [data-side="below"] .notch { top: -6px; left: calc(var(--notch) - 6px); border-top-width: 1px; border-left-width: 1px; border-top-left-radius: 3px; }
+  [data-side="above"] .notch { bottom: -6px; left: calc(var(--notch) - 6px); border-bottom-width: 1px; border-right-width: 1px; border-bottom-right-radius: 3px; }
+
+  /* Flashlight */
+  .glow { position: absolute; left: 0; top: 0; width: 300px; height: 300px; border-radius: 50%; opacity: 0; transition: opacity .3s;
+    background: radial-gradient(circle, rgba(31, 111, 235, 0.10), rgba(31, 111, 235, 0.04) 40%, transparent 68%); }
+  .pin { position: absolute; display: inline-flex; align-items: center; border-radius: 999px; white-space: nowrap; pointer-events: none; height: 22px; padding: 0; gap: 0; background: var(--accent); color: #fff; font: 600 12px/22px system-ui, -apple-system, sans-serif;
+    box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(16, 24, 40, 0.3); opacity: 0; transition: opacity .12s linear, transform .12s linear; }
+  .pin .n { display: inline-block; width: 22px; text-align: center; }
+  .pin .pl { display: inline-block; }
+  .pin .pl { max-width: 0; overflow: hidden; opacity: 0; transition: max-width .5s var(--e, ease), opacity .2s, padding .5s var(--e, ease); }
+  .pin.open .pl { max-width: 230px; opacity: 1; padding-right: 10px; }
+
+  /* Bar */
+  .bar { position: absolute; z-index: 8; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 12px; background: #fff; border-top: 1px solid var(--edge);
+    box-shadow: 0 -10px 26px -14px rgba(16, 24, 40, 0.22); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  .pill { padding: 3px 8px 3px 4px; font-weight: 600; }
+  .mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: var(--accent); color: #fff; }
+  .mark svg { width: 14px; height: 14px; stroke-width: 1.7; }
+  .pill .chev { width: 14px; height: 14px; color: var(--quiet); transform: rotate(90deg); }
+  .seg { position: relative; display: inline-flex; padding: 2px; background: var(--wash); border: 1px solid var(--edge); border-radius: 999px; flex: none; }
+  .seg button { position: relative; z-index: 1; padding: 3px 12px 3px 9px; font-weight: 500; color: var(--text); }
+  .seg button svg { width: 14px; height: 14px; }
+  .seg button.on { color: #fff; transition: color .2s; }
+  .seg .thumb { position: absolute; top: 2px; bottom: 2px; border-radius: 999px; background: var(--accent); box-shadow: 0 1px 2px rgba(16,24,40,.18), 0 2px 6px -2px rgba(31,111,235,.5); }
+  .bc { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; }
+  .job { padding: 3px 8px 3px 9px; font-weight: 600; color: var(--ink); flex: none; }
+  .job:hover, .job[aria-expanded="true"] { background: var(--wash); }
+  .job > svg:first-child { width: 14px; height: 14px; color: var(--accent); }
+  .job .up { width: 12px; height: 12px; color: var(--quiet); transform: rotate(-90deg); transition: transform .3s cubic-bezier(0.16, 1, 0.3, 1); }
+  .job[aria-expanded="true"] .up { transform: rotate(90deg); }
+  .mid { display: flex; align-items: center; min-width: 0; }
+  .hint { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+  .push { margin-inline-start: auto; }
+  .soft { padding: 3px 12px 3px 9px; font-weight: 600; color: var(--accent); background: var(--accent-wash); flex: none; }
+  .soft svg { width: 13px; height: 13px; }
+  .chips { display: flex; align-items: center; }
+  .chip { padding: 3px 8px 3px 3px; font-weight: 500; color: var(--text); transition: background-color .2s, color .2s; }
+  .chip .n { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--wash); border: 1px solid var(--edge); color: var(--muted); font-size: 11px; font-weight: 700;
+    transition: background-color .25s, color .25s, border-color .25s, transform .35s var(--e, ease); }
+  .chip.away { color: var(--quiet); }
+  .chip.away .n { background: #fff; border-style: dashed; border-color: #b4bcc6; }
+  .chip.passed .n { background: var(--accent-wash); border-color: transparent; color: var(--accent); }
+  .chip.on { background: var(--accent-wash); color: var(--ink); }
+  .chip.on .n { background: var(--accent); border: 1px solid var(--accent); color: #fff; transform: scale(1.1); }
+  .chip .lb { display: inline-block; overflow: hidden; vertical-align: bottom; }
+  .chips.compact .chip { padding-right: 3px; }
+  .chips.compact .chip .lb { max-width: 0; opacity: 0; transition: max-width .45s var(--e, ease), opacity .2s; }
+  .chips.compact .chip.on { padding-right: 8px; }
+  .chips.compact .chip.on .lb { max-width: 80px; opacity: 1; }
+  .lk { width: 10px; height: 2px; border-radius: 1px; background: var(--line); transition: background-color .25s; flex: none; }
+  .lk.passed { background: rgba(31, 111, 235, 0.45); }
+
+  /* Job list */
+  .sheet { position: absolute; z-index: 9; width: 330px; padding: 6px; background: #fff; border: 1px solid var(--edge); border-radius: 14px; box-shadow: var(--sheet-shadow);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); transform-origin: 24px 100%; }
+  .sh-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .count { padding: 0 6px; border-radius: 999px; background: var(--wash); font-size: 11px; line-height: 18px; }
+  .rows { list-style: none; }
+  .row { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; column-gap: 10px; width: 100%; padding: 7px 8px; border-radius: 9px; text-align: start; white-space: normal; }
+  .row:hover { background: var(--wash); }
+  .row.cur { background: var(--accent-wash); }
+  .row .ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--wash); color: var(--text); }
+  .row.cur .ic { background: var(--accent); color: #fff; }
+  .row .rn { display: grid; font-weight: 600; line-height: 1.3; }
+  .row small { font-weight: 400; font-size: 12px; color: var(--muted); }
+  .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px 0 5px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .badge svg { width: 12px; height: 12px; stroke-width: 2.2; }
+  .badge.done { color: var(--ok); background: var(--ok-wash); }
+  .badge.here { color: var(--accent); background: #fff; border: 1px solid rgba(31, 111, 235, 0.35); }
+  .more { padding: 6px 8px 8px 48px; font-size: 12px; color: var(--quiet); }
+  .sh-foot { display: flex; align-items: center; gap: 10px; margin-top: 2px; padding: 9px 8px 5px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); font-weight: 600; }
+  .mseg { position: relative; display: inline-flex; padding: 2px; margin-inline-start: auto; background: var(--wash); border: 1px solid var(--edge); border-radius: 999px; }
+  .mseg button { position: relative; z-index: 1; padding: 2px 10px 2px 7px; font-size: 12px; font-weight: 500; color: var(--text); transition: color .2s; }
+  .mseg button svg { width: 13px; height: 13px; }
+  .mseg button[aria-checked="true"] { color: #fff; }
+  .mseg .thumb { position: absolute; top: 2px; bottom: 2px; border-radius: 999px; background: var(--accent); }
+
+  .toast { position: absolute; z-index: 9; left: 50%; bottom: 58px; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; background: rgba(27, 31, 36, 0.88); color: #fff;
+    font: 500 12.5px/1.4 system-ui, -apple-system, sans-serif; white-space: nowrap; pointer-events: none; }
+
+  /* Explore | Guided, and the style switch in the job list: secondary switches with a white thumb */
+  .mode { position: relative; display: inline-flex; padding: 2px; background: var(--wash); border: 1px solid var(--edge); border-radius: 999px; flex: none; }
+  .mode button { position: relative; z-index: 1; padding: 2px 10px; font-size: 12.5px; font-weight: 500; color: var(--muted); transition: color .2s; }
+  .mode button[aria-checked="true"] { color: var(--ink); font-weight: 600; }
+  .mode .thumb { position: absolute; top: 2px; bottom: 2px; border-radius: 999px; }
+  .mode .thumb, .mseg .thumb { background: #fff !important; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.16), 0 0 0 1px rgba(16, 24, 40, 0.04); }
+  .mseg button[aria-checked="true"] { color: var(--ink) !important; font-weight: 600; }
+  .mid { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+  .mid .end { margin-inline-start: auto; padding: 3px 10px 3px 8px; color: var(--muted); font-weight: 500; }
+  .mid .end:hover { background: var(--wash); color: var(--ink); }
+  .mid .end svg { width: 13px; height: 13px; }
+  .tstat { color: var(--muted); } .tstat b { color: var(--ink); font-weight: 600; }
+  .job:disabled { opacity: 0.5; cursor: default; }
+
+  /* Guided tour card (locked layout A) */
+  .tcard { position: absolute; z-index: 7; width: 320px; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  .tbody { position: relative; padding: 14px 16px 12px; overflow: hidden; background: #fff; border: 1px solid var(--edge); border-radius: 12px; box-shadow: var(--sheet-shadow); }
+  .tcard .notch { z-index: 1; }
+  .thead { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .tk { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; background: var(--accent-wash); color: var(--accent); }
+  .tk svg { width: 13px; height: 13px; }
+  .tname { font-weight: 600; color: var(--text); }
+  .tcount { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+  .segs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin-top: 10px; }
+  .segs i { position: relative; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; transform-origin: left; }
+  .segs i.done { background: rgba(31, 111, 235, 0.45); } .segs i.cur { background: var(--accent); }
+  .ttitle { margin-top: 12px; font-size: 15px; line-height: 1.3; font-weight: 650; letter-spacing: -0.01em; }
+  .ttext { margin-top: 4px; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+  .safe { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; font-weight: 600; color: var(--ok); }
+  .safe svg { width: 14px; height: 14px; }
+  .tfoot { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+  .keys { display: inline-flex; gap: 3px; }
+  .b-back { padding: 4px 10px 4px 8px; font-weight: 500; color: var(--text); }
+  .b-back:hover { background: var(--wash); } .b-back[disabled] { opacity: 0.35; cursor: default; }
+  .b-next { margin-inline-start: auto; padding: 5px 12px 5px 14px; font-weight: 600; background: var(--accent); color: #fff; box-shadow: 0 1px 2px rgba(16,24,40,.15); }
+  .b-next:hover { background: #1a64d6; } .b-next:active, .b-back:active { transform: scale(0.96); }
+  .b-next svg, .b-back svg { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Onboarding: Explore or Guided, one switch in the bar</h1>
+  <p class="sub">The bar now has an <b>Explore | Guided</b> switch next to the job name. Explore is the free-roam mode; Guided plays the dimmed step-by-step tour. Try both, then pick a job and a tab as before.</p>
+  <ul class="rules">
+    <li><b>Explore</b> leaves the page alone. Its style, "In the bar" or "Flashlight", is set at the foot of the job list and remembered.</li>
+    <li><b>Guided</b> shows "Start tour" in the bar (or press →). The page dims, the frame and card walk the steps, and a closed tab is opened for you. Esc or "End tour" stops it.</li>
+    <li>Switching to Explore during a tour ends the tour. The browser remembers Explore or Guided too.</li>
+  </ul>
+
+  <div class="stage" id="stage">
+    <span class="tab" data-k="t1" data-tab="t1" style="left:18px">New shelf</span>
+    <span class="tab on" data-k="t2" data-tab="t2" style="left:106px">New item</span>
+    <span class="tab" data-k="t3" data-tab="t3" style="left:190px">Edit shelf</span>
+    <span class="tab" data-k="t4" data-tab="t4" style="left:276px">Edit item</span>
+    <div class="pane">
+      <div class="form" data-form="t1" hidden>
+        <span class="lbl" style="left:24px;top:28px">Shelf name:</span><span class="inp" data-k="c-name" style="left:140px;top:22px">Name of the shelf</span>
+        <span class="lbl" style="left:24px;top:72px">Room:</span><span class="sel" data-k="c-room" style="left:140px;top:66px">Choose a room</span>
+        <span class="lbl" style="left:24px;top:116px">Rows:</span><span class="gl" style="left:140px;top:116px"></span>
+        <span class="lbl" style="left:24px;top:156px">Notes:</span><span class="gl" style="left:140px;top:156px"></span>
+        <span class="btn primary" data-k="c-next" style="left:140px;top:276px">Next</span>
+      </div>
+      <div class="form" data-form="t2">
+        <span class="lbl" style="left:24px;top:28px">Item type:</span><span class="sel" data-k="s1" style="left:140px;top:22px">Tool</span>
+        <span class="lbl" style="left:24px;top:72px">Shelf:</span><span class="sel" data-k="s2" style="left:140px;top:66px">Choose a shelf</span>
+        <span class="lbl" style="left:24px;top:116px">Name:</span><span class="gl" style="left:140px;top:116px"></span>
+        <span class="lbl" style="left:24px;top:156px">Notes:</span><span class="gl" style="left:140px;top:156px"></span>
+        <span class="btn" style="left:140px;top:276px">Back</span><span class="btn primary" data-k="nx" style="left:222px;top:276px">Next</span>
+      </div>
+      <div class="form" data-form="t3" hidden>
+        <span class="lbl" style="left:24px;top:28px">Room:</span><span class="sel" data-k="u-type" style="left:140px;top:22px">Room 1</span>
+        <span class="lbl" style="left:24px;top:72px">Shelf:</span><span class="sel" data-k="u-shelf" style="left:140px;top:66px">Choose a shelf</span>
+        <span class="btn primary" data-k="u-next" style="left:140px;top:276px">Next</span>
+      </div>
+      <div class="form" data-form="t4" hidden>
+        <span class="lbl" style="left:24px;top:28px">Shelf:</span><span class="sel" data-k="k-shelf" style="left:140px;top:22px">Choose a shelf</span>
+        <span class="chk" data-k="k-inactive" style="left:140px;top:72px"></span><span class="lbl" style="left:164px;top:69px">Show removed items</span>
+        <span class="lbl" style="left:24px;top:112px">Item:</span><span class="sel" data-k="k-item" style="left:140px;top:106px">Choose an item</span>
+        <span class="btn primary" data-k="k-next" style="left:140px;top:276px">Next</span>
+      </div>
+    </div>
+    <div class="layer"></div>
+    <div class="ring" hidden></div>
+    <div class="tip" hidden><div class="tb"></div><span class="notch"></span></div>
+    <div class="tcard" hidden><div class="tbody"></div><span class="notch"></span></div>
+    <div class="sheet" hidden></div>
+    <div class="bar">
+      <button class="pill"><span class="mark" data-i="target"></span>DemoTime<span data-i="chevron" class="chev"></span></button>
+      <div class="seg"><span class="thumb"></span><button><span data-i="cursor"></span>Inspect</button><button class="on" id="ob"><span data-i="route"></span>Onboarding</button></div>
+      <div class="bc">
+        <button class="job" aria-expanded="false" aria-haspopup="true"><span data-i="route"></span><span class="jn"></span><span data-i="chevron" class="up"></span></button>
+        <div class="mode" role="radiogroup" aria-label="Onboarding type"><span class="thumb"></span><button role="radio" data-m="explore">Explore</button><button role="radio" data-m="guided">Guided</button></div>
+        <div class="mid"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  const ICONS = {
+    target: '<circle cx="8" cy="8" r="5.25"/><circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/><path d="M8 .75v2.5M8 12.75v2.5M.75 8h2.5M12.75 8h2.5"/>',
+    chevron: '<path d="M6 3.5 10.5 8 6 12.5"/>',
+    cursor: '<path d="M3.5 2.5l9 4.25-3.9 1.35L7.25 12z"/>',
+    route: '<circle cx="3.75" cy="12.25" r="1.75"/><circle cx="12.25" cy="3.75" r="1.75"/><path d="M5.5 12.25h4.25a2.25 2.25 0 0 0 0-4.5h-3.5a2.25 2.25 0 0 1 0-4.5h4.25"/>',
+    play: '<path d="M5 3.5v9l7.5-4.5z"/>', check: '<path d="M3.5 8.5l3 3 6-6.5"/>',
+    bar: '<rect x="1.75" y="9.5" width="12.5" height="4.25" rx="2.1"/><circle cx="5" cy="11.6" r=".6" fill="currentColor"/><circle cx="8" cy="11.6" r=".6" fill="currentColor"/><circle cx="11" cy="11.6" r=".6" fill="currentColor"/>',
+    light: '<circle cx="8" cy="8" r="2.25"/><path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05"/>',
+    person: '<circle cx="8" cy="5.25" r="2.5"/><path d="M3 13.75c.6-2.6 2.6-4 5-4s4.4 1.4 5 4"/>',
+    personplus: '<circle cx="6.75" cy="5.25" r="2.5"/><path d="M2 13.75c.6-2.6 2.5-4 4.75-4 1.3 0 2.4.4 3.3 1.2M12.5 9v4.5M10.25 11.25h4.5"/>',
+    building: '<path d="M2.75 14V3.25c0-.55.45-1 1-1h5.5c.55 0 1 .45 1 1V14M10.25 6.5h2c.55 0 1 .45 1 1V14M1.75 14h12.5M5.25 5h2.5M5.25 7.75h2.5M5.25 10.5h2.5"/>',
+    pencil: '<path d="M10.5 2.5l3 3-7.75 7.75L2.5 14l.75-3.25z"/>',
+    cross: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>', left: '<path d="M12.5 8h-9M7 4.5 3.5 8 7 11.5"/>', right: '<path d="M3.5 8h9M9 4.5 12.5 8 9 11.5"/>',
+    shield: '<path d="M8 1.75l5.25 1.85V7.5c0 3.05-2.15 5.45-5.25 6.75C4.9 12.95 2.75 10.55 2.75 7.5V3.6z"/><path d="M5.75 8l1.6 1.6 3-3.1"/>',
+  };
+  const svg = (n, c = '') => `<svg class="${c}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[n]}</svg>`;
+  document.querySelectorAll('[data-i]').forEach((el) => {
+    if (el.classList.contains('mark')) el.innerHTML = svg(el.dataset.i); else el.outerHTML = svg(el.dataset.i, el.className);
+  });
+  function spring(damping) {
+    const w = 5.8 / damping, wd = w * Math.sqrt(1 - damping ** 2), pts = [];
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40;
+      pts.push(i === 40 ? '1' : (1 - Math.exp(-damping * w * t) * (Math.cos(wd * t) + ((damping * w) / wd) * Math.sin(wd * t))).toFixed(4));
+    }
+    return `linear(${pts.join(', ')})`;
+  }
+  const POP = spring(0.72), GLIDE = spring(0.9), OUT = 'cubic-bezier(0.16, 1, 0.3, 1)', IN = 'cubic-bezier(0.5, 0, 0.75, 0)';
+  document.documentElement.style.setProperty('--e', POP);
+
+  const TABS = { t1: 'New shelf', t2: 'New item', t3: 'Edit shelf', t4: 'Edit item' };
+  const JOBS = [
+    { tab: 't1', icon: 'building', name: 'Add a new shelf', done: true, steps: [
+      { k: 't1', short: 'Tab', title: 'Open the New shelf tab', text: 'A 6-step wizard that creates a shelf.' },
+      { k: 'c-name', short: 'Name', title: 'Type the shelf name', text: 'It shows in all lists and on labels.' },
+      { k: 'c-room', short: 'Room', title: 'Pick the room', text: 'It decides where the shelf is.' },
+      { k: 'c-next', short: 'Next', title: 'Go on with Next', text: 'Five more wizard steps follow.' } ] },
+    { tab: 't2', icon: 'personplus', name: 'Add a new item', steps: [
+      { k: 't2', short: 'Tab', title: 'Open the New item tab', text: 'Here you add an item to an existing shelf.' },
+      { k: 's1', short: 'Type', title: 'Pick the item type', text: 'Tool or Part. It filters the Shelf list.' },
+      { k: 's2', short: 'Shelf', title: 'Pick the shelf', text: 'The new item goes on this shelf.' },
+      { k: 'nx', short: 'Save', title: 'Save with Next', text: 'The app checks the details and creates the item.' } ] },
+    { tab: 't3', icon: 'pencil', name: 'Edit a shelf', steps: [
+      { k: 't3', short: 'Tab', title: 'Open the Edit shelf tab', text: 'Change the details of an existing shelf.' },
+      { k: 'u-type', short: 'Room', title: 'Pick the room', text: 'It filters the Shelf list.' },
+      { k: 'u-shelf', short: 'Shelf', title: 'Pick the shelf', text: 'The shelf whose details you change.' },
+      { k: 'u-next', short: 'Next', title: 'Open the details with Next', text: 'The 4-step details wizard opens.' } ] },
+    { tab: 't4', icon: 'person', name: 'Edit an item', steps: [
+      { k: 't4', short: 'Tab', title: 'Open the Edit item tab', text: 'Change the details of an existing item.' },
+      { k: 'k-shelf', short: 'Shelf', title: "Pick the item's shelf", text: 'The shelf the item is on.' },
+      { k: 'k-inactive', short: 'Removed', title: 'Show removed items if needed', text: 'Adds items that were removed.' },
+      { k: 'k-item', short: 'Item', title: 'Pick the item', text: 'The item whose details you change.' },
+      { k: 'k-next', short: 'Save', title: 'Save with Next', text: 'The app saves the new details.' } ] },
+  ];
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const stage = $('#stage'), layer = $('.layer'), ring = $('.ring'), tipEl = $('.tip'), bar = $('.bar'), sheet = $('.sheet');
+  const card = $('.tcard'), cbody = $('.tbody', card);
+  const jobBtn = $('.job'), jn = $('.jn'), mid = $('.mid'), modeSeg = $('.mode');
+  const ob = $('#ob'), bthumb = $('.seg .thumb');
+  bthumb.style.left = ob.offsetLeft + 'px'; bthumb.style.width = ob.offsetWidth + 'px';
+
+  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+  const part = (k) => stage.querySelector(`[data-k="${k}"]`);
+  const shown = (k) => part(k).offsetParent !== null;
+  function rel(el) {
+    const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { left: r.left - s.left, top: r.top - s.top, width: r.width, height: r.height, right: r.right - s.left, bottom: r.bottom - s.top };
+  }
+  const pageHeight = () => stage.clientHeight - bar.offsetHeight;
+
+  let openTab = 't2', job = 1;
+  let style = localStorage.getItem('demotime-onboarding-style') || 'bar';
+  let mode = localStorage.getItem('demotime-onboarding-mode') || 'explore';
+  let tour = null, ttoken = 0;
+  const J = () => JOBS[job];
+  const steps = () => J().steps;
+
+  // --- The frame. In a guided tour it carries the soft dim: a huge shadow, so the hole follows the frame.
+  let ringOn = false;
+  function frame(el, { away = false, dim = false, delay = 0 } = {}) {
+    const r = rel(el), to = { left: r.left - 4, top: r.top - 4, width: r.width + 8, height: r.height + 8 };
+    const from = ringOn ? rel(ring) : null;
+    ring.getAnimations().forEach((a) => a.cancel());
+    Object.assign(ring.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px' });
+    ring.classList.toggle('away', away); ring.classList.toggle('dim', dim); ring.hidden = false;
+    if (!from) { ringOn = true; ring.animate([{ opacity: 0, transform: 'scale(1.06)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: POP }); return; }
+    ring.animate([
+      { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' },
+      { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px' },
+    ], { duration: 420, delay, easing: GLIDE, fill: 'backwards' });
+  }
+  function unframe() {
+    if (!ringOn) return;
+    ringOn = false; ring.getAnimations().forEach((a) => a.cancel());
+    ring.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: IN }).onfinish = () => { if (!ringOn) { ring.hidden = true; ring.classList.remove('dim'); } };
+  }
+
+  // --- Explore: the mini card beside the part.
+  let tipOn = false;
+  function tip(el, n, title, text, away = false) {
+    const r = rel(el), was = tipOn ? rel(tipEl) : null;
+    tipEl.getAnimations().forEach((a) => a.cancel());
+    $('.tb', tipEl).innerHTML = `<div class="th"><span class="tn ${away ? 'away' : ''}">${n}</span><b>${title}</b></div><p>${text}</p>`;
+    tipEl.hidden = false;
+    const W = stage.clientWidth, H = pageHeight(), w = tipEl.offsetWidth, h = tipEl.offsetHeight, gap = 12;
+    let side, left, top, notch;
+    if (r.right + gap + w <= W - 8) { side = 'right'; left = r.right + gap; top = clamp(r.top + r.height / 2 - 22, 8, H - h - 8); notch = r.top + r.height / 2 - top; }
+    else if (r.bottom + gap + h <= H - 8) { side = 'below'; top = r.bottom + gap; left = clamp(r.left, 8, W - w - 8); notch = r.left + Math.min(r.width / 2, 40) - left; }
+    else { side = 'above'; top = r.top - gap - h; left = clamp(r.left, 8, W - w - 8); notch = r.left + Math.min(r.width / 2, 40) - left; }
+    Object.assign(tipEl.style, { left: left + 'px', top: top + 'px' });
+    tipEl.dataset.side = side; tipEl.style.setProperty('--notch', clamp(notch, 16, (side === 'right' ? h : w) - 16) + 'px');
+    if (!was) { tipOn = true; tipEl.animate([{ opacity: 0, transform: 'translateX(-6px) scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: POP }); return; }
+    tipEl.animate([{ transform: `translate(${was.left - left}px, ${was.top - top}px)` }, { transform: 'none' }], { duration: 400, easing: GLIDE });
+    $('.tb', tipEl).animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 260, easing: OUT });
+  }
+  function hideTip() {
+    if (!tipOn) return;
+    tipOn = false; tipEl.getAnimations().forEach((a) => a.cancel());
+    tipEl.animate([{ opacity: 1 }, { opacity: 0, transform: 'scale(0.97)' }], { duration: 140, easing: IN }).onfinish = () => { if (!tipOn) tipEl.hidden = true; };
+  }
+  function hoverer(onSet) {
+    let cur = -1, timer;
+    return (i) => {
+      clearTimeout(timer);
+      if (i < 0) { timer = setTimeout(() => { if (cur !== -1) { cur = -1; onSet(-1); } }, 160); return; }
+      if (i !== cur) { cur = i; onSet(i); }
+    };
+  }
+  // Show step i on its part when the part is on screen, else on the tab that holds it.
+  function showStep(i) {
+    const s = steps()[i];
+    if (shown(s.k)) { frame(part(s.k)); tip(part(s.k), i + 1, s.title, s.text); return; }
+    const t = part(J().tab);
+    frame(t, { away: true });
+    tip(t, i + 1, s.title, `This step is on the ${TABS[J().tab]} tab. Open the tab to see it.`, true);
+  }
+  function clearStep() { unframe(); hideTip(); }
+
+  // --- The middle of the bar: Explore (steps or flashlight hint) or Guided (Start tour, or the running tour).
+  let ac = null;
+  function renderMid(animate) {
+    ac?.abort(); ac = new AbortController();
+    const signal = ac.signal, N = steps().length;
+    layer.innerHTML = '';
+    if (!tour) clearStep();
+    let html;
+    if (mode === 'guided') html = tour
+      ? `<span class="tstat"></span><button class="end">${svg('cross')}End tour</button>`
+      : `<button class="soft start">${svg('play')}Start tour</button><span class="hint">${N} steps</span>`;
+    else if (style === 'bar') html = `<div class="chips">${steps().map((s, i) => `<button class="chip ${shown(s.k) ? '' : 'away'}" data-i="${i}"><span class="n">${i + 1}</span><span class="lb">${s.short}</span></button>`).join('<i class="lk"></i>')}</div>`;
+    else html = `<span class="hint">Point at the page. Hold <kbd>⌥</kbd> for all.</span>`;
+    const fill = () => {
+      mid.innerHTML = html;
+      if (tour) updateTstat();
+      // Narrow window: the chips show numbers only, and the hovered one opens its name.
+      const ch = mid.querySelector('.chips');
+      if (ch && mid.scrollWidth > mid.clientWidth + 1) ch.classList.add('compact');
+      if (animate) [...mid.querySelectorAll('.chip, .lk, .hint, .start, .tstat, .end')].forEach((c, j) => c.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: j * 28, easing: OUT, fill: 'backwards' }));
+      if (mode === 'explore') wireExplore(signal);
+    };
+    if (animate && mid.innerHTML) mid.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(4px)' }], { duration: 100, easing: IN }).onfinish = () => { if (!signal.aborted) fill(); };
+    else fill();
+  }
+  function updateTstat() { const t = $('.tstat', mid); if (t && tour) t.innerHTML = `<b>Step ${tour.i + 1}</b> of ${steps().length}`; }
+
+  function wireExplore(signal) {
+    if (style === 'bar') {
+      // Only the steps in the bar react. Hovering the page itself does nothing in this style.
+      const chips = [...mid.querySelectorAll('.chip')], links = [...mid.querySelectorAll('.lk')];
+      const mark = (i) => {
+        chips.forEach((c, j) => { c.classList.toggle('on', j === i); c.classList.toggle('passed', i >= 0 && j < i); });
+        links.forEach((l, j) => l.classList.toggle('passed', i >= 0 && j < i));
+      };
+      const set = hoverer((i) => { mark(i); i < 0 ? clearStep() : showStep(i); });
+      chips.forEach((c, i) => { c.addEventListener('mouseenter', () => set(i), { signal }); c.addEventListener('mouseleave', () => set(-1), { signal }); });
+      return;
+    }
+    const glow = document.createElement('span'); glow.className = 'glow'; layer.append(glow);
+    const vis = steps().map((s, i) => ({ s, i })).filter(({ s }) => shown(s.k));
+    const pins = vis.map(({ s, i }) => {
+      const r = rel(part(s.k)), p = document.createElement('span');
+      p.className = 'pin'; p.innerHTML = `<span class="n">${i + 1}</span><span class="pl">${s.title}</span>`;
+      p.style.left = r.left - 11 + 'px'; p.style.top = r.top - 11 + 'px'; layer.append(p);
+      return p;
+    });
+    let alt = false, pt = null;
+    const set = hoverer((j) => { pins.forEach((b, x) => b.classList.toggle('open', x === j)); j < 0 ? unframe() : frame(part(vis[j].s.k)); });
+    const paint = () => {
+      const ds = vis.map(({ s }) => { const r = rel(part(s.k)); return pt ? Math.hypot(Math.max(r.left - pt.x, 0, pt.x - r.right), Math.max(r.top - pt.y, 0, pt.y - r.bottom)) : 1e9; });
+      const bestD = Math.min(...ds), best = bestD < 30 ? ds.indexOf(bestD) : -1;
+      pins.forEach((b, j) => {
+        const o = alt ? 1 : clamp(1 - (ds[j] - 24) / 180, 0, 1);
+        b.style.opacity = o; b.style.transform = `translateY(${j === best ? -10 : 0}px) scale(${0.55 + 0.45 * o})`;
+      });
+      set(best);
+    };
+    stage.addEventListener('mousemove', (e) => {
+      if (bar.contains(e.target) || sheet.contains(e.target)) { pt = null; glow.style.opacity = 0; paint(); return; }
+      const s = stage.getBoundingClientRect();
+      pt = { x: e.clientX - s.left, y: e.clientY - s.top };
+      glow.style.transform = `translate(${pt.x - 150}px, ${pt.y - 150}px)`; glow.style.opacity = 1;
+      paint();
+    }, { signal });
+    stage.addEventListener('mouseleave', () => { pt = null; glow.style.opacity = 0; paint(); }, { signal });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Alt') { e.preventDefault(); alt = true; paint(); } }, { signal });
+    document.addEventListener('keyup', (e) => { if (e.key === 'Alt') { alt = false; paint(); } }, { signal });
+  }
+
+  // --- Explore | Guided
+  function sitThumbIn(seg, attr, value, fromBtn) {
+    const th = $('.thumb', seg), b = $(`[${attr}="${value}"]`, seg);
+    if (fromBtn) th.animate([{ left: fromBtn.offsetLeft + 'px', width: fromBtn.offsetWidth + 'px' }, { left: b.offsetLeft + 'px', width: b.offsetWidth + 'px' }], { duration: 380, easing: GLIDE });
+    th.style.left = b.offsetLeft + 'px'; th.style.width = b.offsetWidth + 'px';
+  }
+  function setMode(m) {
+    if (m === mode) return;
+    const from = $(`[data-m="${mode}"]`, modeSeg);
+    if (tour) finishTour(false, true);
+    mode = m; localStorage.setItem('demotime-onboarding-mode', mode);
+    modeSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.m === mode)));
+    sitThumbIn(modeSeg, 'data-m', mode, from);
+    renderMid(true);
+  }
+  modeSeg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
+
+  // --- Guided tour (the locked layout A)
+  function cardHtml(i) {
+    const s = steps()[i], N = steps().length, last = i === N - 1;
+    const text = i === 0 && openTab !== J().tab ? `${s.text} Press Next and the tour opens the tab for you.` : s.text;
+    return `<div class="thead"><span class="tk">${svg('route')}</span><span class="tname">${J().name}</span><span class="tcount">${i + 1} of ${N}</span></div>
+      <div class="segs">${steps().map((_, j) => `<i class="${j < i ? 'done' : j === i ? 'cur' : ''}"></i>`).join('')}</div>
+      <div class="sw"><h3 class="ttitle">${s.title}</h3><p class="ttext">${text}</p>${last ? `<div class="safe">${svg('shield')}In the tour, nothing is sent</div>` : ''}</div>
+      <div class="tfoot"><button class="b-back" ${i === 0 ? 'disabled' : ''}>${svg('left')}Back</button><span class="keys"><kbd>←</kbd><kbd>→</kbd></span>
+        <button class="b-next">${last ? `Done${svg('check')}` : `Next${svg('right')}`}</button></div>`;
+  }
+  function placeCard(el) {
+    const r = rel(el), H = pageHeight(), W = stage.clientWidth, cw = card.offsetWidth, ch = card.offsetHeight, gap = 12;
+    const side = r.bottom + gap + ch <= H - 8 ? 'below' : 'above';
+    const top = side === 'below' ? r.bottom + gap : r.top - gap - ch, left = clamp(r.left, 8, W - cw - 8);
+    Object.assign(card.style, { left: left + 'px', top: top + 'px' });
+    card.dataset.side = side;
+    card.style.setProperty('--notch', clamp(r.left + Math.min(r.width / 2, 44) - left, 18, cw - 18) + 'px');
+  }
+  function startTour() {
+    if (tour) return;
+    const startBtn = $('.start', mid), o = startBtn ? startBtn.getBoundingClientRect() : null;
+    openSheet(false);
+    tour = { i: 0 }; ++ttoken;
+    jobBtn.disabled = true;
+    const el = part(steps()[0].k);
+    frame(el, { dim: true });
+    card.getAnimations().forEach((a) => a.cancel());
+    cbody.innerHTML = cardHtml(0); card.hidden = false; placeCard(el);
+    // The card grows out of the Start button.
+    const c = card.getBoundingClientRect(), org = o || c;
+    const dx = org.left + org.width / 2 - (c.left + c.width / 2), dy = org.top + org.height / 2 - (c.top + c.height / 2);
+    card.animate([{ opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(0.3)` }, { opacity: 1, transform: 'none' }], { duration: 460, delay: 60, easing: POP, fill: 'backwards' });
+    renderMid(true);
+  }
+  function goTour(i) {
+    if (!tour || i < 0 || i === tour.i) return;
+    if (i >= steps().length) return finishTour(true);
+    const t = ++ttoken, dir = i > tour.i ? 1 : -1, from = tour.i;
+    tour.i = i;
+    // Step 1 to 2 on a closed tab: the tour presses the tab for you (switching tabs is allowed), then the frame moves.
+    let wait = 0;
+    if (dir > 0 && from === 0 && openTab !== J().tab) {
+      part(J().tab).animate([{ transform: 'scale(1)' }, { transform: 'scale(0.95)' }, { transform: 'scale(1)' }], { duration: 220, easing: OUT });
+      showTab(J().tab); wait = 160;
+    }
+    const el = part(steps()[i].k);
+    frame(el, { dim: true, delay: wait });
+    updateTstat();
+    const sw = $('.sw', cbody);
+    card.getAnimations().forEach((a) => a.cancel()); sw.getAnimations().forEach((a) => a.cancel());
+    // The text slides out, the card glides after the frame, the new text slides in from the side you are heading to.
+    sw.animate([{ opacity: 1 }, { opacity: 0, transform: `translateX(${-10 * dir}px)` }], { duration: 110, easing: IN, fill: 'forwards' }).onfinish = () => {
+      if (t !== ttoken) return;
+      const before = rel(card);
+      cbody.innerHTML = cardHtml(i); placeCard(el);
+      const after = rel(card);
+      card.animate([{ transform: `translate(${before.left - after.left}px, ${before.top - after.top}px)` }, { transform: 'none' }], { duration: 440, delay: Math.max(0, wait - 110), easing: GLIDE, fill: 'backwards' });
+      cbody.animate([{ height: before.height + 'px' }, { height: after.height + 'px' }], { duration: 360, easing: GLIDE });
+      $('.sw', cbody).animate([{ opacity: 0, transform: `translateX(${12 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 300, delay: 60, easing: OUT, fill: 'backwards' });
+      const cur = $('.segs .cur', cbody);
+      if (cur && dir > 0) cur.animate([{ transform: 'scaleX(0.2)' }, { transform: 'none' }], { duration: 420, easing: OUT });
+    };
+  }
+  // End: the frame and the dim fade, the card flies into the Onboarding button, and a finished job gets "Done".
+  function finishTour(completed, quiet = false) {
+    if (!tour) return;
+    const t = ++ttoken;
+    tour = null; jobBtn.disabled = false;
+    unframe();
+    const c = card.getBoundingClientRect(), o = ob.getBoundingClientRect();
+    const dx = o.left + o.width / 2 - (c.left + c.width / 2), dy = o.top + o.height / 2 - (c.top + c.height / 2);
+    card.getAnimations().forEach((a) => a.cancel());
+    card.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translate(${dx}px, ${dy}px) scale(0.12)` }], { duration: 420, easing: 'cubic-bezier(0.55, 0, 0.25, 1)' }).onfinish = () => { if (!tour) card.hidden = true; };
+    if (completed) J().done = true;
+    if (quiet) return;
+    setTimeout(() => {
+      if (t !== ttoken) return;
+      renderMid(true);
+      if (completed) ob.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.1)' }, { transform: 'scale(1)' }], { duration: 380, easing: POP });
+    }, completed ? 380 : 120);
+  }
+  mid.addEventListener('click', (e) => { if (e.target.closest('.start')) startTour(); else if (e.target.closest('.end')) finishTour(false); });
+  card.addEventListener('click', (e) => { if (!tour) return; if (e.target.closest('.b-next')) goTour(tour.i + 1); else if (e.target.closest('.b-back')) goTour(tour.i - 1); });
+
+  // --- Job and tab
+  function setJob(j, animate = true) {
+    job = j;
+    if (animate) jn.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(3px)' }], { duration: 90, easing: IN }).onfinish = () => {
+      jn.textContent = J().name;
+      jn.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: OUT });
+    };
+    else jn.textContent = J().name;
+    renderMid(animate);
+  }
+  function showTab(t) {
+    openTab = t;
+    stage.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.dataset.tab === t));
+    stage.querySelectorAll('.form').forEach((f) => { f.hidden = f.dataset.form !== t; });
+    $(`.form[data-form="${t}"]`).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: OUT });
+  }
+  // A click on a tab switches the page tab (allowed while DemoTime runs). The job follows it. Not during a tour.
+  function setTab(t) {
+    if (tour || t === openTab) return;
+    showTab(t);
+    const j = JOBS.findIndex((x) => x.tab === t);
+    if (j !== job) setJob(j); else renderMid(true);
+  }
+  stage.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => setTab(t.dataset.tab)));
+
+  // --- Job list
+  function sheetHtml() {
+    return `<div class="sh-head">Jobs on this screen<span class="count">10</span></div>
+      <ul class="rows">${JOBS.map((x, i) => `<li><button class="row ${i === job ? 'cur' : ''}" data-j="${i}"><span class="ic">${svg(x.icon)}</span>
+        <span class="rn">${x.name}<small>${x.steps.length} steps · ${TABS[x.tab]} tab</small></span>
+        ${x.tab === openTab ? '<span class="badge here">Open now</span>' : x.done ? `<span class="badge done">${svg('check')}Done</span>` : '<span></span>'}</button></li>`).join('')}</ul>
+      <div class="more">+ 6 more jobs on the real screen</div>
+      <div class="sh-foot">Explore style<div class="mseg" role="radiogroup" aria-label="Explore style"><span class="thumb"></span>
+        <button role="radio" data-s="bar" aria-checked="${style === 'bar'}">${svg('bar')}In the bar</button><button role="radio" data-s="light" aria-checked="${style === 'light'}">${svg('light')}Flashlight</button></div></div>`;
+  }
+  function openSheet(yes) {
+    if (yes && tour) return;
+    jobBtn.setAttribute('aria-expanded', String(yes));
+    sheet.getAnimations().forEach((a) => a.cancel());
+    if (!yes) {
+      if (sheet.hidden) return;
+      if (!tour) unframe();
+      sheet.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(4px) scale(0.97)' }], { duration: 140, easing: IN }).onfinish = () => { if (jobBtn.getAttribute('aria-expanded') === 'false') sheet.hidden = true; };
+      return;
+    }
+    clearStep();
+    sheet.innerHTML = sheetHtml(); sheet.hidden = false;
+    const b = rel(jobBtn);
+    sheet.style.left = clamp(b.left - 6, 8, stage.clientWidth - sheet.offsetWidth - 8) + 'px';
+    sheet.style.top = b.top - 8 - sheet.offsetHeight + 'px';
+    sitThumbIn($('.mseg', sheet), 'data-s', style);
+    sheet.animate([{ opacity: 0, transform: 'translateY(8px) scale(0.92)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: POP });
+    [...sheet.querySelectorAll('.row, .more, .sh-foot')].forEach((r, i) => r.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 280, delay: 50 + i * 35, easing: OUT, fill: 'backwards' }));
+  }
+  jobBtn.addEventListener('click', () => openSheet(jobBtn.getAttribute('aria-expanded') !== 'true'));
+  sheet.addEventListener('mouseover', (e) => { const r = e.target.closest('.row'); if (r) frame(part(JOBS[r.dataset.j].tab)); });
+  sheet.addEventListener('mouseleave', () => unframe());
+  sheet.addEventListener('click', (e) => {
+    const r = e.target.closest('.row');
+    if (r) { const j = Number(r.dataset.j); openSheet(false); if (j !== job) setJob(j); return; }
+    const s = e.target.closest('[data-s]');
+    if (s && s.dataset.s !== style) {
+      const from = $(`[data-s="${style}"]`, sheet);
+      style = s.dataset.s; localStorage.setItem('demotime-onboarding-style', style);
+      sheet.querySelectorAll('[data-s]').forEach((x) => x.setAttribute('aria-checked', String(x.dataset.s === style)));
+      sitThumbIn($('.mseg', sheet), 'data-s', style, from);
+      if (mode === 'explore') renderMid(true);
+    }
+  });
+  document.addEventListener('click', (e) => { if (!sheet.hidden && !sheet.contains(e.target) && !jobBtn.contains(e.target)) openSheet(false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { if (tour) finishTour(false); else openSheet(false); return; }
+    if (mode !== 'guided') return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); tour ? goTour(tour.i + 1) : startTour(); }
+    if (e.key === 'ArrowLeft' && tour) { e.preventDefault(); goTour(tour.i - 1); }
+  });
+
+  modeSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.m === mode)));
+  sitThumbIn(modeSeg, 'data-m', mode);
+  jn.textContent = J().name;
+  renderMid(false);
+</script>
+</body>
+</html>

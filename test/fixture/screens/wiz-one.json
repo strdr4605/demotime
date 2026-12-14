@@ -1,0 +1,23 @@
+{
+  "screen": "wiz-one",
+  "title": "Wizard, step 1",
+  "match": "/wiz/one",
+  "annotations": {
+    "amount": { "selector": "#amount", "does": "The number of items to order.", "status": "verified" },
+    "next": { "selector": "#next", "does": "Sends the form and opens step 2.", "status": "verified" }
+  },
+  "tours": [
+    {
+      "id": "order",
+      "title": "Order with the wizard",
+      "status": "verified",
+      "steps": [
+        { "key": "amount", "short": "Amount", "title": "Type the amount" },
+        { "key": "next", "short": "Next", "title": "Go on with Next", "go": "send" },
+        { "screen": "wiz-two", "key": "shelf", "short": "Shelf", "title": "Pick the shelf" },
+        { "screen": "wiz-two", "key": "review", "short": "Review", "title": "Open the review", "go": "link" },
+        { "screen": "wiz-three", "key": "confirm", "short": "Confirm", "title": "Check and confirm" }
+      ]
+    }
+  ]
+}

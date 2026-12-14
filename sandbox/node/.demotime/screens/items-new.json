@@ -1,0 +1,18 @@
+{
+  "screen": "items-new",
+  "title": "New item",
+  "match": "/items/new",
+  "roles": ["admin", "viewer"],
+  "annotations": {
+    "name": { "selector": "#name", "does": "The name of the new item. It is necessary.", "evidence": ["server.js:11"], "status": "verified" },
+    "save": { "selector": "#save", "does": "Opens the confirmation. It does not save the item.", "opens": "The modal #confirm.", "evidence": ["server.js:12", "server.js:120"], "status": "verified" },
+    "confirm-ok": {
+      "selector": "#confirm-ok",
+      "does": "Saves the item.",
+      "opens": "The page /items, with the new item.",
+      "permission": { "rule": "Only admin can add an item.", "roles": { "admin": "allowed", "viewer": "denied" }, "status": "verified", "evidence": ["server.js:42"] },
+      "evidence": ["server.js:17", "server.js:126"],
+      "status": "verified"
+    }
+  }
+}

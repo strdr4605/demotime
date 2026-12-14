@@ -1,0 +1,9 @@
+{
+  "screen": "wiz-two",
+  "title": "Wizard, step 2",
+  "match": "/wiz/two",
+  "annotations": {
+    "shelf": { "selector": "#shelf", "does": "Picks the shelf for the items.", "status": "verified" },
+    "review": { "selector": "#review", "does": "Opens the review page.", "status": "verified" }
+  }
+}

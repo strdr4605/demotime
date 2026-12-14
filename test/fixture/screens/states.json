@@ -1,0 +1,79 @@
+{
+  "screen": "states",
+  "match": "/states",
+  "annotations": {
+    "stock": { "selector": "#stock", "does": "Shows the stock count.", "status": "verified" },
+    "amount": { "selector": "#amount", "does": "The number of items to order.", "status": "verified" },
+    "method": { "selector": "#method", "does": "How the items get to the user.", "status": "verified" },
+    "tip": { "selector": "#tip", "does": "A hint about fees.", "status": "verified" },
+    "recent": { "selector": "#recent", "does": "The last items that the user ordered.", "status": "verified" },
+    "total": { "selector": "#total", "does": "What the user pays.", "status": "verified" },
+    "next": { "selector": "#next", "does": "Goes on.", "status": "verified" },
+    "first": { "selector": "#first", "does": "The contact person, first name.", "status": "verified" },
+    "last": { "selector": "#last", "does": "The contact person, last name.", "status": "verified" },
+    "coupon": { "selector": "#coupon", "does": "A coupon field the page hides.", "status": "verified" },
+    "promo": { "selector": "#promo", "does": "A promotion that this page does not have.", "status": "verified" }
+  },
+  "tours": [
+    {
+      "id": "order-tour",
+      "title": "Order items",
+      "status": "verified",
+      "steps": [
+        { "key": "amount", "short": "Amount", "title": "Type the amount" },
+        { "key": "next", "short": "Next", "title": "Go on with Next" }
+      ]
+    }
+  ],
+  "states": [
+    {
+      "id": "amount-required", "group": "errors", "title": "Amount is required", "when": "Next is pressed with no amount.",
+      "status": "verified", "evidence": ["fixture/states.html:16"],
+      "changes": [{ "key": "amount", "invalid": true, "message": "Type an amount." }]
+    },
+    {
+      "id": "amount-over-limit", "group": "errors", "title": "Amount above the daily limit", "when": "The orders of today plus this one go over the limit.",
+      "changes": [{ "key": "amount", "invalid": true, "message": "The amount is above your daily limit of 50 items." }]
+    },
+    {
+      "id": "stock-down", "group": "errors", "title": "Stock count unavailable", "when": "The stock service does not answer.",
+      "changes": [{ "key": "stock", "banner": { "tone": "danger", "text": "We cannot get the stock count. Try again in a minute." } }]
+    },
+    {
+      "id": "method-closed", "group": "errors", "title": "Delivery method not available", "when": "The delivery area does not offer courier delivery.",
+      "changes": [{ "key": "method", "invalid": true, "message": "Courier delivery is not available for this area." }, { "key": "next", "disabled": true }]
+    },
+    {
+      "id": "first-required", "group": "errors", "title": "First name is required", "when": "Next is pressed with no first name.",
+      "changes": [{ "key": "first", "invalid": true, "message": "Type a first name." }]
+    },
+    {
+      "id": "coupon-bad", "group": "errors", "title": "Coupon not valid", "when": "A coupon is typed that does not exist.",
+      "changes": [{ "key": "coupon", "invalid": true, "message": "This coupon is not valid." }]
+    },
+    {
+      "id": "no-items", "group": "empty", "title": "No recent items", "when": "The user has not ordered before.",
+      "changes": [{ "key": "recent", "empty": "No items yet." }]
+    },
+    {
+      "id": "total-loading", "group": "loading", "title": "Fees are being worked out", "when": "Right after the amount changes.",
+      "changes": [{ "key": "total", "loading": true }]
+    },
+    {
+      "id": "fee-tip", "group": "notices", "title": "Fee tip", "when": "Courier is picked.",
+      "changes": [{ "key": "tip", "show": true }, { "key": "total", "text": "Total charge: 104.00 EUR" }]
+    },
+    {
+      "id": "promo-off", "group": "notices", "title": "Promotion ended", "when": "The promotion is over.",
+      "changes": [{ "key": "promo", "hide": true }]
+    },
+    {
+      "id": "session-expired", "group": "dialogs", "title": "Session expired", "when": "The user was away for 15 minutes.",
+      "changes": [{ "dialog": { "title": "Your session has ended", "text": "Sign in again to go on." } }]
+    },
+    {
+      "id": "gone", "group": "errors", "title": "A part that is not here", "when": "Never.",
+      "changes": [{ "key": "nope", "message": "x" }]
+    }
+  ]
+}

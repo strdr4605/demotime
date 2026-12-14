@@ -1,0 +1,72 @@
+{
+  "screen": "items",
+  "title": "Items",
+  "match": "/items",
+  "roles": ["admin", "viewer"],
+  "annotations": {
+    "sidebar-toggle": { "selector": "#sidebar-toggle", "does": "Opens and closes the sidebar. The browser remembers the state.", "evidence": ["server.js:88", "server.js:112"], "status": "verified" },
+    "user": { "selector": "#user", "does": "Sets the user of the app. There is no password.", "opens": "The same page, loaded again as that user.", "evidence": ["server.js:90", "server.js:114"], "status": "verified" },
+    "nav-items": { "selector": "#nav-items", "does": "Goes to the list of items.", "opens": "The page /items.", "evidence": ["server.js:94"], "status": "verified" },
+    "nav-new": {
+      "selector": "#nav-new",
+      "does": "Goes to the form for a new item.",
+      "opens": "The page /items/new.",
+      "permission": { "rule": "Only admin can add an item.", "roles": { "admin": "allowed", "viewer": "denied" }, "status": "verified", "evidence": ["server.js:95", "server.js:42"] },
+      "evidence": ["server.js:95"],
+      "status": "verified"
+    },
+    "add": {
+      "selector": "#add",
+      "does": "Goes to the form for a new item.",
+      "opens": "The page /items/new.",
+      "permission": { "rule": "Only admin can add an item.", "roles": { "admin": "allowed", "viewer": "denied" }, "status": "verified", "evidence": ["server.js:70", "server.js:42"] },
+      "evidence": ["server.js:70"],
+      "status": "verified"
+    },
+    "items": { "selector": "#items", "does": "Shows all items. With the flag compact it is a table. Without the flag it is a list of cards.", "evidence": ["server.js:71", "server.js:7"], "status": "verified" },
+    "delete": {
+      "selector": ".item:first-child .delete",
+      "does": "Deletes the item of this row. There is no confirmation.",
+      "opens": "The page /items, without the item.",
+      "permission": { "rule": "Only admin can delete an item.", "roles": { "admin": "allowed", "viewer": "denied" }, "status": "verified", "evidence": ["server.js:77", "server.js:42"] },
+      "evidence": ["server.js:77"],
+      "status": "verified"
+    },
+    "empty": { "selector": "#empty", "does": "Tells that the list has no items.", "evidence": ["server.js:72"], "status": "verified" },
+    "error": { "selector": "#error", "does": "Tells that the items did not load.", "evidence": ["server.js:73"], "status": "verified" }
+  },
+  "tours": [
+    {
+      "id": "add-item",
+      "title": "Add an item",
+      "steps": [
+        { "key": "add", "short": "Add", "title": "Open the form for a new item", "go": "link" },
+        { "screen": "items-new", "key": "name", "short": "Name", "title": "Type the name of the item" },
+        { "screen": "items-new", "key": "save", "short": "Save", "title": "Press Save to open the confirmation" },
+        { "screen": "items-new", "key": "confirm-ok", "short": "Confirm", "title": "Confirm in the modal", "go": "send" },
+        { "key": "items", "short": "List", "title": "Find the new item in the list" }
+      ]
+    },
+    {
+      "id": "look-around",
+      "title": "Look around",
+      "steps": [
+        { "key": "nav-items", "short": "Nav", "title": "The sidebar has the pages of the app" },
+        { "key": "sidebar-toggle", "short": "Menu", "title": "Menu opens and closes the sidebar" },
+        { "key": "user", "short": "User", "title": "Change the user here" }
+      ]
+    }
+  ],
+  "states": [
+    {
+      "id": "no-items", "group": "empty", "title": "No items", "when": "The list has no items.",
+      "status": "verified", "evidence": ["server.js:72"],
+      "changes": [{ "key": "items", "hide": true }, { "key": "empty", "show": true }]
+    },
+    {
+      "id": "load-failed", "group": "errors", "title": "The items did not load", "when": "The request for the items fails.",
+      "status": "verified", "evidence": ["server.js:73"],
+      "changes": [{ "key": "items", "hide": true }, { "key": "error", "show": true }]
+    }
+  ]
+}

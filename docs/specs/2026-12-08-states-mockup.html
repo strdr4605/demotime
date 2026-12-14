@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DemoTime States: every state of a screen</title>
+<style>
+  :root {
+    --ink: #1b1f24; --text: #3d444d; --muted: #59636e; --quiet: #6e7781; --line: #e3e6ea; --edge: #d5dae0; --wash: #f3f5f7;
+    --accent: #1f6feb; --accent-wash: rgba(31, 111, 235, 0.1); --ok: #1a7f37; --ok-wash: #e7f5eb; --ok-edge: #a9dbb7;
+    --err: #cf222e; --err-wash: #ffebe9; --err-edge: #ffcecb;
+    --warn: #7d4e00; --warn-wash: #fff8c5; --warn-edge: #e3c25a; --warn-dot: #bf8700;
+    --note: #0b6e99; --note-wash: #e3f2f8;
+    --sheet-shadow: 0 1px 2px rgba(16, 24, 40, 0.07), 0 14px 34px -10px rgba(16, 24, 40, 0.32);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: #eceef1; }
+  main { max-width: 1200px; margin: 0 auto; padding: 28px 16px 64px; }
+  h1.doc { font-size: 22px; line-height: 1.25; font-weight: 680; letter-spacing: -0.015em; text-wrap: balance; }
+  .sub { margin-top: 6px; color: var(--muted); max-width: 78ch; }
+  svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; white-space: nowrap; }
+  button:focus-visible, .sim:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  kbd { font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 5px; border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; background: var(--wash); color: var(--text); }
+  .mocklabel { position: fixed; z-index: 50; top: 10px; right: 12px; padding: 4px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.92); border: 1px solid var(--edge);
+    font: 600 11.5px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--muted); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06); pointer-events: none; }
+  .how { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 24px; margin-top: 14px; padding: 14px 18px 14px 34px; background: #fff; border: 1px solid var(--edge); border-radius: 12px; font-size: 13px; color: var(--text); }
+  .how b { color: var(--ink); font-weight: 600; }
+
+  /* The stage: a browser window with a fake app page and the DemoTime bar at the bottom. */
+  .stage { position: relative; height: clamp(560px, calc(100vh - 150px), 780px); margin-top: 14px; overflow: hidden; border-radius: 12px; border: 1px solid var(--edge); background: #fff; }
+  .viewport { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+  .viewport.locked { overflow-y: hidden; }
+
+  /* Fake "New item" page, a larger form than the sandbox one. */
+  .page { position: relative; display: grid; grid-template-columns: 64px minmax(0, 1fr); min-height: 100%; background: #fff;
+    font: 14px/20px "Chivo", "Rubik", Arial, sans-serif; color: #0f172a; }
+  .rail { display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 16px; border-right: 1px solid #e2e8f0; }
+  .logo { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 10px; border-radius: 10px; background: #1d64c8; color: #fff; font-weight: 700; font-size: 15px; }
+  .ri { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; color: #64748b; }
+  .ri.on { background: #eff6ff; color: #1d64c8; }
+  .ri svg { width: 18px; height: 18px; }
+  .wiz { display: flex; flex-direction: column; gap: 20px; min-width: 0; padding: 20px 20px 84px; }
+  .stepper { display: flex; align-items: center; gap: 8px; padding: 12px 16px; list-style: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; }
+  .sp { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #475569; white-space: nowrap; }
+  .sp .d { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid #cbd5e1; background: #fff; font-size: 12px; font-weight: 600; color: #475569; }
+  .sp.on { color: #0f172a; font-weight: 600; }
+  .sp.on .d { background: #1d64c8; border-color: #1d64c8; color: #fff; box-shadow: 0 0 0 3px #deeeff; }
+  .sl { flex: 1; height: 2px; border-radius: 1px; background: #e2e8f0; }
+  .panel { padding: 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; }
+  .col { display: flex; flex-direction: column; gap: 12px; width: clamp(440px, calc(100% - 360px), 620px); margin-left: clamp(0px, 3vw, 24px); }
+  .titles h1 { font-size: 20px; line-height: 30px; font-weight: 600; letter-spacing: -0.01em; }
+  .titles > p { color: #475569; }
+  .card { display: flex; flex-direction: column; gap: 16px; padding: 16px; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; }
+  .shd { display: flex; align-items: flex-start; gap: 12px; }
+  .sno { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: #eff6ff; color: #174ea1; font-size: 12.5px; font-weight: 700; }
+  .shd h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+  .shd p { font-size: 13px; line-height: 18px; color: #475569; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+  .fld { position: relative; }
+  .fld > label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; color: #334155; }
+  .ctl { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    white-space: nowrap; transition: border-color .25s, box-shadow .25s; }
+  .ctl > .dn { margin-left: auto; width: 16px; height: 16px; color: #64748b; transform: rotate(90deg); }
+  .fld.invalid .ctl { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12); }
+  .fld.open .ctl { border-color: #2f80ec; box-shadow: 0 0 0 3px rgba(47, 128, 236, 0.16); }
+  .has { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .has b { font-weight: 500; }
+  .has small { color: #64748b; font-size: 12.5px; }
+  .fld.none .has, .fld:not(.none) .ctl .ph { display: none; }
+  .ctl .ph { color: #94a3b8; }
+  .av { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #deeeff; color: #174ea1; font-size: 10.5px; font-weight: 700; }
+  .fl { position: relative; flex: none; width: 16px; height: 16px; overflow: hidden; border-radius: 50%; }
+  .fl.shelf { background: #1f4fbf; box-shadow: inset 0 0 0 3px #1f4fbf, inset 0 0 0 4.5px #ffd400; }
+  .slot, .msg { overflow: hidden; }
+  .slot > .in, .msg > .in { transform-origin: 50% 0; }
+  .pt { padding-top: 12px; } .pb { padding-bottom: 12px; }
+  .msg .in { display: flex; align-items: flex-start; gap: 6px; padding-top: 6px; font-size: 13px; line-height: 18px; color: #dc2626; }
+  .msg svg, .blk svg { width: 14px; height: 14px; margin-top: 2px; }
+  .callout { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid; border-radius: 12px; font-size: 13px; line-height: 19px; }
+  .callout > svg { width: 18px; height: 18px; margin-top: 1px; }
+  .callout strong { display: block; font-size: 14px; line-height: 20px; font-weight: 600; }
+  .callout.danger { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; } .callout.danger > svg { color: #dc2626; }
+  .callout.info { background: #eff6ff; border-color: #bfdbfe; color: #1e3a8a; } .callout.info > svg { color: #1d64c8; }
+  /* The owner dropdown, open with its empty message. */
+  .dd { position: absolute; z-index: 3; left: 0; right: 0; top: calc(100% + 6px); padding: 8px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+    box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.22), 0 2px 4px rgba(15, 23, 42, 0.06); transform-origin: 50% 0; }
+  .srch { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 1px solid #e2e8f0; border-radius: 8px; color: #94a3b8; font-size: 13.5px; }
+  .srch svg { width: 15px; height: 15px; }
+  .emp { display: grid; justify-items: center; gap: 2px; padding: 18px 12px 10px; text-align: center; }
+  .ei { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 6px; border-radius: 50%; background: #f1f5f9; color: #64748b; }
+  .ei svg { width: 20px; height: 20px; }
+  .emp b { font-weight: 600; font-size: 14px; }
+  .emp p { font-size: 13px; color: #475569; }
+  .add { margin-top: 10px; height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid #cbd5e1; background: #fff; font-weight: 600; font-size: 13px; color: #174ea1; }
+  /* Quantity */
+  .amt { height: 48px; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .cur { display: inline-flex; align-items: center; gap: 6px; height: 30px; margin-left: auto; padding: 0 8px 0 7px; border-radius: 8px; background: #f1f5f9; font-size: 13px; font-weight: 600; color: #334155; letter-spacing: 0; }
+  .cur .dn { width: 12px; height: 12px; color: #64748b; transform: rotate(90deg); }
+  .figs { margin-top: 8px; }
+  .slip { padding: 2px 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; }
+  .slip > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; font-size: 13px; }
+  .slip > div + div { border-top: 1px dashed #e2e8f0; }
+  .slip dt { color: #475569; }
+  .slip dd { position: relative; min-width: 120px; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .v { display: inline-block; transition: opacity .2s; }
+  .v.empty { color: #94a3b8; } .v.bad { color: #b91c1c; }
+  .fchip { padding: 0 8px; border-radius: 999px; background: #ecfdf3; border: 1px solid #abefc6; color: #067647; font-size: 12px; line-height: 18px; }
+  .sk { position: absolute; right: 0; top: 50%; width: 84px; height: 10px; margin-top: -5px; border-radius: 5px; opacity: 0; pointer-events: none; transition: opacity .25s;
+    background: linear-gradient(90deg, #e2e8f0 0%, #e2e8f0 38%, #f8fafc 50%, #e2e8f0 62%, #e2e8f0 100%); background-size: 300% 100%; }
+  .sk.s { width: 44px; } .sk.w { width: 130px; }
+  .figs.loading .v { opacity: 0; }
+  .figs.loading .sk { opacity: 1; animation: shimmer 1.3s linear infinite; }
+  @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+  .gets { margin-top: 12px; }
+  .gets .ctl { position: relative; }
+  .gets .sk { left: 12px; right: auto; width: 150px; height: 14px; margin-top: -7px; }
+  .actions { padding-top: 4px; }
+  .blk { display: flex; align-items: flex-start; gap: 6px; padding-bottom: 8px; font-size: 13px; line-height: 18px; color: #dc2626; }
+  .nextbtn { justify-content: center; width: 100%; height: 44px; border-radius: 10px; border: 1px solid #1d64c8; background: #1d64c8; color: #fff; font-size: 15px; font-weight: 600;
+    transition: background-color .25s, color .25s, border-color .25s; }
+  .nextbtn:hover { background: #174ea1; }
+  .nextbtn.blocked { background: #f1f5f9; border-color: #e2e8f0; color: #94a3b8; cursor: not-allowed; }
+  /* Session expired dialog: drawn over the page, under the DemoTime bar. */
+  .dlg { position: absolute; z-index: 5; left: 0; right: 0; top: 0; bottom: 41px; display: grid; place-items: center; font: 14px/20px "Chivo", "Rubik", Arial, sans-serif; color: #0f172a; }
+  .scrim { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.42); }
+  .box { position: relative; width: 380px; padding: 22px 22px 18px; background: #fff; border-radius: 16px; box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35); }
+  .dic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #eff6ff; color: #1d64c8; }
+  .dic svg { width: 20px; height: 20px; }
+  .box h3 { margin-top: 12px; font-size: 17px; line-height: 24px; font-weight: 600; }
+  .box p { margin-top: 4px; color: #475569; }
+  .dact { display: flex; justify-content: flex-end; margin-top: 18px; }
+  .dbtn { height: 40px; padding: 0 18px; border-radius: 10px; background: #1d64c8; color: #fff; font-weight: 600; }
+
+  /* DemoTime chrome on the page: frame, dashed frame, numbered markers, card */
+  .ov { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+  .ring { position: absolute; z-index: 6; pointer-events: none; border: 2px solid var(--accent); border-radius: 10px; background: rgba(31, 111, 235, 0.04); box-shadow: 0 0 0 4px rgba(31, 111, 235, 0.14); }
+  .ring.away { border-style: dashed; background: rgba(31, 111, 235, 0.035); box-shadow: none; }
+  .mk { position: absolute; z-index: 7; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; background: var(--err); color: #fff;
+    font: 700 11px/1 system-ui, -apple-system, "Segoe UI", sans-serif; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(16, 24, 40, 0.3); transition: transform .3s var(--e, ease), background-color .2s; }
+  .mk:hover, .mk.cur { background: #a40e26; transform: scale(1.18); }
+  .tip { position: absolute; z-index: 8; width: 300px; pointer-events: none; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); transform-origin: 0 50%; }
+  .tb { position: relative; padding: 11px 13px 10px; background: #fff; border: 1px solid var(--edge); border-radius: 12px; box-shadow: var(--sheet-shadow); }
+  .th { display: flex; align-items: center; gap: 8px; }
+  .th b { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25; }
+  .tn { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--err); color: #fff; font-size: 11.5px; font-weight: 700; }
+  .gi { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 6px; }
+  .gi svg { width: 13px; height: 13px; }
+  .when { margin-top: 7px; font-size: 12.5px; line-height: 1.45; color: var(--text); }
+  .when span { color: var(--muted); font-weight: 600; }
+  .quote { margin-top: 8px; padding: 6px 10px; border-left: 2px solid #b4bcc6; border-radius: 0 6px 6px 0; background: var(--wash); font-size: 12.5px; line-height: 1.45; color: var(--ink); }
+  .quote.q-err { border-left-color: var(--err); background: #fff5f4; }
+  .quote.note { font-style: italic; color: var(--muted); }
+  .code { display: block; margin-top: 8px; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--quiet); }
+  .safe { display: flex; align-items: center; gap: 6px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--ok); }
+  .safe svg { width: 14px; height: 14px; }
+  .notch { position: absolute; width: 12px; height: 12px; background: #fff; border: 0 solid var(--edge); transform: rotate(45deg); }
+  [data-side="right"] .notch { left: -6px; top: calc(var(--notch) - 6px); border-left-width: 1px; border-bottom-width: 1px; border-bottom-left-radius: 3px; }
+  [data-side="below"] .notch { top: -6px; left: calc(var(--notch) - 6px); border-top-width: 1px; border-left-width: 1px; border-top-left-radius: 3px; }
+  [data-side="above"] .notch { bottom: -6px; left: calc(var(--notch) - 6px); border-bottom-width: 1px; border-right-width: 1px; border-bottom-right-radius: 3px; }
+
+  /* Group colours, shared by the list, the card and the bar */
+  .g-errors, .gico.g-errors { background: var(--err-wash); color: var(--err); }
+  .g-empty, .gico.g-empty { background: var(--wash); color: var(--quiet); }
+  .g-loading, .gico.g-loading { background: var(--accent-wash); color: var(--accent); }
+  .g-notices, .gico.g-notices { background: var(--note-wash); color: var(--note); }
+  .g-dialogs, .gico.g-dialogs { background: #eceef2; color: var(--text); }
+
+  /* Bar */
+  .bar { position: absolute; z-index: 10; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; min-height: 41px; padding: 4px 12px; background: #fff; border-top: 1px solid var(--edge);
+    box-shadow: 0 -10px 26px -14px rgba(16, 24, 40, 0.22); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); }
+  .pill { flex: none; padding: 3px 8px 3px 4px; font-weight: 600; }
+  .pill:hover { background: var(--wash); }
+  .mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: var(--accent); color: #fff; }
+  .mark svg { width: 14px; height: 14px; stroke-width: 1.7; }
+  .pill .chev { width: 14px; height: 14px; color: var(--quiet); transform: rotate(90deg); }
+  .seg { position: relative; display: inline-flex; flex: none; padding: 2px; background: var(--wash); border: 1px solid var(--edge); border-radius: 999px; }
+  .seg button { position: relative; z-index: 1; padding: 3px 12px 3px 9px; font-weight: 500; color: var(--text); transition: color .2s; }
+  .seg button svg { width: 14px; height: 14px; }
+  .seg button[aria-checked="true"] { color: #fff; }
+  .seg button:not([aria-checked="true"]):hover { color: var(--ink); }
+  .seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: 0; border-radius: 999px; background: var(--accent); opacity: 0;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.18), 0 2px 6px -2px rgba(31, 111, 235, 0.5); }
+  .bc { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; }
+  .stat { display: inline-flex; align-items: center; gap: 6px; }
+  .stat svg { width: 14px; height: 14px; color: var(--accent); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .dot.ok { color: #2da44e; } .dot.muted { color: #afb8c1; }
+  .sep { color: #afb8c1; }
+  .soft { margin-inline-start: 4px; padding: 3px 10px 3px 12px; font-weight: 600; color: var(--accent); background: var(--accent-wash); }
+  .soft .chev { width: 13px; height: 13px; color: var(--accent); }
+  /* States controls */
+  .job { flex: none; min-width: 0; padding: 3px 8px 3px 5px; font-weight: 600; color: var(--ink); }
+  .job:hover, .job[aria-expanded="true"] { background: var(--wash); }
+  .gico { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--accent-wash); color: var(--accent); }
+  .gico svg { width: 13px; height: 13px; }
+  .jn { display: inline-block; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+  .job .up { width: 12px; height: 12px; color: var(--quiet); transform: rotate(-90deg); transition: transform .3s cubic-bezier(0.16, 1, 0.3, 1); }
+  .job[aria-expanded="true"] .up { transform: rotate(90deg); }
+  .tog { flex: none; padding: 2px 3px 2px 9px; font-weight: 600; color: var(--text); background: var(--wash); border: 1px solid var(--edge); transition: background-color .2s, border-color .2s, color .2s; }
+  .tog:hover { color: var(--ink); background: #eceff3; }
+  .tog > svg { width: 13px; height: 13px; color: var(--quiet); transition: color .2s; }
+  .tog .cnt { display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #fff; border: 1px solid var(--edge); font-size: 11px; font-weight: 700; color: var(--muted);
+    transition: background-color .2s, border-color .2s, color .2s; }
+  .tog[aria-pressed="true"] { color: var(--err); background: var(--err-wash); border-color: var(--err-edge); }
+  .tog[aria-pressed="true"] > svg { color: var(--err); }
+  .tog[aria-pressed="true"] .cnt { background: var(--err); border-color: var(--err); color: #fff; }
+  .stp { display: inline-flex; align-items: center; flex: none; padding: 1px; border-radius: 999px; background: var(--wash); border: 1px solid var(--edge); }
+  .sb { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; color: var(--text); }
+  .sb:hover:not(:disabled) { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12); }
+  .sb:disabled { opacity: 0.35; cursor: default; }
+  .sb svg { width: 14px; height: 14px; }
+  .sn { min-width: 50px; text-align: center; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sn b { display: inline-block; color: var(--ink); font-weight: 650; }
+  .end { flex: none; margin-inline-start: auto; padding: 3px 10px 3px 8px; font-weight: 500; color: var(--muted); }
+  .end:hover { background: var(--wash); color: var(--ink); }
+  .end svg { width: 14px; height: 14px; }
+  .sim { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; height: 22px; padding: 0 9px 0 8px; border-radius: 999px; background: var(--warn-wash); border: 1px solid var(--warn-edge);
+    color: var(--warn); font-size: 11.5px; font-weight: 600; cursor: default; }
+  .sd { width: 6px; height: 6px; border-radius: 50%; background: var(--warn-dot); }
+  .sim .tt { position: absolute; right: -4px; bottom: calc(100% + 10px); width: 220px; padding: 7px 10px; border-radius: 8px; background: rgba(27, 31, 36, 0.92); color: #fff;
+    font-size: 12px; font-weight: 500; line-height: 1.4; white-space: normal; pointer-events: none; opacity: 0; transform: translateY(4px); transition: opacity .15s, transform .25s cubic-bezier(0.16, 1, 0.3, 1); }
+  .sim .tt::after { content: ""; position: absolute; top: 100%; right: 18px; border: 5px solid transparent; border-top-color: rgba(27, 31, 36, 0.92); }
+  .sim:hover .tt, .sim:focus-visible .tt { opacity: 1; transform: none; }
+  .fpill { position: absolute; z-index: 10; left: 12px; bottom: 12px; padding: 4px 10px 4px 4px; background: #fff; border: 1px solid var(--edge); box-shadow: var(--sheet-shadow);
+    font: 600 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); transform-origin: 0 100%; }
+  .fpill .mini { display: inline-flex; align-items: center; gap: 5px; height: 18px; margin-inline-start: 2px; padding: 0 7px 0 6px; border-radius: 999px; background: var(--warn-wash); border: 1px solid var(--warn-edge); color: var(--warn); font-size: 11px; }
+
+  /* State list */
+  .sheet { position: absolute; z-index: 9; display: flex; flex-direction: column; width: 372px; padding: 6px; background: #fff; border: 1px solid var(--edge); border-radius: 14px; box-shadow: var(--sheet-shadow);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); transform-origin: 24px 100%; }
+  .sh-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .sh-hint { margin-inline-start: auto; font-size: 11.5px; font-weight: 500; color: var(--quiet); }
+  .count { padding: 0 6px; border-radius: 999px; background: var(--wash); font-size: 11px; line-height: 18px; font-weight: 600; color: var(--muted); }
+  .list { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .grp { display: flex; align-items: center; gap: 6px; padding: 9px 8px 3px; font-size: 11.5px; font-weight: 600; color: var(--quiet); }
+  .grp .count { font-size: 10.5px; line-height: 16px; }
+  .rows { list-style: none; }
+  .row { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; column-gap: 10px; width: 100%; padding: 5px 8px; border-radius: 9px; text-align: start; white-space: normal; }
+  .row:hover { background: var(--wash); }
+  .row.on { background: var(--accent-wash); }
+  .row.on:hover { background: rgba(31, 111, 235, 0.14); }
+  .ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; }
+  .ic svg { width: 14px; height: 14px; }
+  .rn { display: grid; font-weight: 600; line-height: 1.3; }
+  .rn small { font-weight: 400; font-size: 12px; color: var(--muted); }
+  .rt { display: flex; align-items: center; gap: 6px; }
+  .rt .ok { width: 15px; height: 15px; color: var(--accent); stroke-width: 2.2; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 600; flex: none; }
+  .badge svg { width: 12px; height: 12px; stroke-width: 2.2; }
+  .badge.done { padding-left: 5px; color: var(--ok); background: var(--ok-wash); }
+  .badge.draft { color: var(--muted); background: #fff; border: 1px dashed #b4bcc6; }
+
+  .btip { position: absolute; z-index: 11; padding: 5px 10px; border-radius: 8px; background: rgba(27, 31, 36, 0.92); color: #fff; font: 600 12px/1.3 system-ui, -apple-system, sans-serif; white-space: nowrap; pointer-events: none; }
+  .btip::after { content: ""; position: absolute; top: 100%; left: var(--ax, 50%); margin-left: -5px; border: 5px solid transparent; border-top-color: rgba(27, 31, 36, 0.92); }
+  .toast { position: absolute; z-index: 11; left: 50%; bottom: 56px; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; background: rgba(27, 31, 36, 0.88); color: #fff;
+    font: 500 12.5px/1.4 system-ui, -apple-system, sans-serif; white-space: nowrap; pointer-events: none; }
+
+  /* Reduced motion: no movement, only short fades. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-property: opacity !important; transition-duration: 120ms !important; transition-timing-function: linear !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="mocklabel">Mockup · DemoTime States mode · fictional data</div>
+<main>
+  <h1 class="doc">States: show every state of a screen, without using the real app</h1>
+  <p class="sub">A third mode in the DemoTime bar. Pick a state and the page changes in place, so anyone can see the errors, the empty list or the loading screen. It all happens in your browser.</p>
+
+  <div class="stage" id="stage">
+    <div class="viewport">
+      <div class="page">
+        <aside class="rail" aria-hidden="true">
+          <span class="logo">A</span>
+          <span class="ri" data-i="home" data-keep></span>
+          <span class="ri on" data-i="send" data-keep></span>
+          <span class="ri" data-i="users" data-keep></span>
+          <span class="ri" data-i="list" data-keep></span>
+          <span class="ri" data-i="chart" data-keep></span>
+        </aside>
+        <div class="wiz">
+          <ol class="stepper" aria-label="Steps">
+            <li class="sp on"><span class="d">1</span>Item</li><li class="sl"></li>
+            <li class="sp"><span class="d">2</span>Details</li><li class="sl"></li>
+            <li class="sp"><span class="d">3</span>Review</li><li class="sl"></li>
+            <li class="sp"><span class="d">4</span>Confirmation</li>
+          </ol>
+          <div class="panel">
+            <div class="col">
+              <div class="titles" data-k="titles">
+                <h1>New item</h1>
+                <p>Owner, place and quantity of this item.</p>
+                <div class="slot" data-slot="banner" hidden><div class="in pt">
+                  <div class="callout danger" data-k="banner" role="alert"><span data-i="alert"></span><div><strong>Unit price unavailable</strong><p data-text="rate"></p></div></div>
+                </div></div>
+              </div>
+
+              <section class="card" data-k="ownercard">
+                <div class="shd"><span class="sno">1</span><div><h2>Owner</h2><p>Who keeps the item</p></div></div>
+                <div class="fld" data-k="owner">
+                  <label>Owner</label>
+                  <div class="ctl">
+                    <span class="has"><span class="av">SU</span><b>Sample User</b><small>Team A</small></span>
+                    <span class="ph">Choose an owner</span>
+                    <span data-i="chevron" class="dn"></span>
+                  </div>
+                  <div class="msg" hidden><div class="in"><span data-i="alert"></span><span data-text="owner-off"></span></div></div>
+                  <div class="dd" hidden>
+                    <div class="srch"><span data-i="search"></span>Search owners</div>
+                    <div class="emp"><span class="ei" data-i="users" data-keep></span><b>No owners yet</b><p>Add a new owner in the next step.</p><button type="button" class="add">Add an owner</button></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="card">
+                <div class="shd"><span class="sno">2</span><div><h2>Place and type</h2><p>Where the item is kept and what kind of item it is</p></div></div>
+                <div class="row2">
+                  <div class="fld" data-k="shelf">
+                    <label>Shelf</label>
+                    <div class="ctl"><span class="fl shelf"></span>Shelf B<span data-i="chevron" class="dn"></span></div>
+                    <div class="msg" hidden><div class="in"><span data-i="alert"></span><span data-text="shelf"></span></div></div>
+                  </div>
+                  <div class="fld" data-k="type">
+                    <label>Type</label>
+                    <div class="ctl">Tool<span data-i="chevron" class="dn"></span></div>
+                    <div class="msg" hidden><div class="in"><span data-i="alert"></span><span data-text="type"></span></div></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="card" data-k="amountcard">
+                <div class="shd"><span class="sno">3</span><div><h2>Quantity</h2><p>The totals update as you type</p></div></div>
+                <div class="ablock">
+                  <div class="slot" data-slot="notice" hidden><div class="in pb">
+                    <div class="callout info" data-k="notice" role="status"><span data-i="info"></span><div><strong>Shelf check this week</strong><p data-text="shelf-check"></p></div></div>
+                  </div></div>
+                  <div class="fld" data-k="amount">
+                    <label>Quantity</label>
+                    <div class="ctl amt"><span class="v" data-val="total">1,250</span><span class="cur">pcs<span data-i="chevron" class="dn"></span></span></div>
+                    <div class="msg" hidden><div class="in"><span data-i="alert"></span><span data-text="limit"></span></div></div>
+                  </div>
+                  <div class="figs" data-k="figures">
+                    <dl class="slip">
+                      <div><dt>Spare items (included)</dt><dd><span class="v" data-val="fee">12 pcs</span><i class="sk"></i></dd></div>
+                      <div><dt>Quantity on the shelf</dt><dd><span class="v" data-val="after">1,238 pcs</span><i class="sk"></i></dd></div>
+                      <div><dt>Label fee</dt><dd><span class="v fchip">Free</span><i class="sk s"></i></dd></div>
+                      <div><dt>Unit price</dt><dd><span class="v" data-val="rate">63.42 credits</span><i class="sk w"></i></dd></div>
+                    </dl>
+                    <div class="fld gets">
+                      <label>Total cost</label>
+                      <div class="ctl amt"><span class="v" data-val="gets">78,513.96</span><i class="sk"></i><span class="cur">credits<span data-i="chevron" class="dn"></span></span></div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <div class="actions" data-k="next">
+                <div class="slot" data-slot="blocked" hidden><div class="in"><p class="blk"><span data-i="alert"></span><span data-text="next"></span></p></div></div>
+                <button type="button" class="nextbtn">Save</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ov"><div class="tip" hidden><div class="tb"></div><span class="notch"></span></div></div>
+      </div>
+    </div>
+
+    <div class="dlg" hidden>
+      <div class="scrim"></div>
+      <div class="box" role="dialog" aria-modal="true" aria-labelledby="dlg-t">
+        <span class="dic" data-i="clock" data-keep></span>
+        <h3 id="dlg-t">Your session expired</h3>
+        <p>You were away for 20 minutes. Sign in again to go on. What you typed on this page is kept.</p>
+        <div class="dact"><button type="button" class="dbtn">Sign in again</button></div>
+      </div>
+    </div>
+
+    <div class="sheet" hidden></div>
+
+    <div class="bar">
+      <button type="button" class="pill" aria-label="Minimise DemoTime"><span class="mark" data-i="target"></span>DemoTime<span data-i="chevron" class="chev"></span></button>
+      <div class="seg" role="radiogroup" aria-label="Mode">
+        <span class="thumb"></span>
+        <button type="button" role="radio" data-mode="inspect"><span data-i="cursor"></span>Inspect</button>
+        <button type="button" role="radio" data-mode="onboarding"><span data-i="route"></span>Onboarding</button>
+        <button type="button" role="radio" data-mode="states"><span data-i="layers"></span>States</button>
+      </div>
+      <div class="bc"></div>
+      <span class="sim" tabindex="0" aria-describedby="sim-tt" hidden><i class="sd"></i>Simulated<span class="tt" id="sim-tt" role="tooltip">A simulated state is on. Reset to see the real page.</span></span>
+    </div>
+    <button type="button" class="fpill" hidden><span class="mark" data-i="target"></span>DemoTime<span class="mini" hidden><i class="sd"></i>Simulated</span></button>
+    <div class="btip" hidden>Blocked by DemoTime</div>
+    <div class="toast" hidden></div>
+  </div>
+
+  <ul class="how">
+    <li><b>The state button</b> in the bar says "Normal". Click it for the 10 states of this screen. Hover a state to see the part it changes, click it to apply it.</li>
+    <li><b>All errors</b> shows the 6 errors together, each with a numbered marker. Step with ‹ › or the <kbd>←</kbd> <kbd>→</kbd> keys, or hover a marker.</li>
+    <li><b>Normal</b> (the reset button) puts the real page back. While a state is on, the amber "Simulated" tag stays in the bar, in every mode.</li>
+    <li><b><kbd>Esc</kbd></b> closes one thing at a time: the list, then the card, then the mode. Nothing on this page is ever sent.</li>
+  </ul>
+</main>
+
+<script>
+  'use strict';
+  const ICONS = {
+    target: '<circle cx="8" cy="8" r="5.25"/><circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/><path d="M8 .75v2.5M8 12.75v2.5M.75 8h2.5M12.75 8h2.5"/>',
+    chevron: '<path d="M6 3.5 10.5 8 6 12.5"/>',
+    chevl: '<path d="M10 3.5 5.5 8l4.5 4.5"/>',
+    cursor: '<path d="M3.5 2.5l9 4.25-3.9 1.35L7.25 12z"/>',
+    route: '<circle cx="3.75" cy="12.25" r="1.75"/><circle cx="12.25" cy="3.75" r="1.75"/><path d="M5.5 12.25h4.25a2.25 2.25 0 0 0 0-4.5h-3.5a2.25 2.25 0 0 1 0-4.5h4.25"/>',
+    layers: '<path d="M8 2 14 5 8 8 2 5z"/><path d="M2 8l6 3 6-3"/><path d="M2 11l6 3 6-3"/>',
+    alert: '<circle cx="8" cy="8" r="6.25"/><path d="M8 4.9v3.6"/><circle cx="8" cy="11.1" r=".8" fill="currentColor" stroke="none"/>',
+    inbox: '<path d="M1.75 9.25 3.6 3.75c.17-.5.63-.75 1.1-.75h6.6c.47 0 .93.25 1.1.75l1.85 5.5v3c0 .55-.45 1-1 1H2.75c-.55 0-1-.45-1-1z"/><path d="M1.75 9.25H5.5l.9 1.75h3.2l.9-1.75h3.75"/>',
+    loader: '<path d="M8 1.75v2.5M8 11.75v2.5M1.75 8h2.5M11.75 8h2.5M3.6 3.6l1.75 1.75M10.65 10.65l1.75 1.75M3.6 12.4l1.75-1.75M10.65 5.35l1.75-1.75"/>',
+    info: '<circle cx="8" cy="8" r="6.25"/><path d="M8 7.25v3.9"/><circle cx="8" cy="4.95" r=".8" fill="currentColor" stroke="none"/>',
+    window: '<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2"/><path d="M1.75 5.75h12.5M5 9.5h6"/>',
+    check: '<path d="M3.5 8.5l3 3 6-6.5"/>',
+    reset: '<path d="M2.6 10a5.75 5.75 0 1 0 1.45-6.05L1.5 6.75"/><path d="M1.5 3v3.75h3.75"/>',
+    shield: '<path d="M8 1.75l5.25 1.85V7.5c0 3.05-2.15 5.45-5.25 6.75C4.9 12.95 2.75 10.55 2.75 7.5V3.6z"/><path d="M5.75 8l1.6 1.6 3-3.1"/>',
+    clock: '<circle cx="8" cy="8" r="6.25"/><path d="M8 4.75V8l2.25 1.5"/>',
+    users: '<circle cx="6" cy="5.5" r="2.25"/><path d="M1.75 13.25c.5-2.2 2.2-3.5 4.25-3.5s3.75 1.3 4.25 3.5"/><path d="M10.5 3.4a2.25 2.25 0 0 1 0 4.2M12.25 9.9c1 .5 1.7 1.6 2 3.35"/>',
+    search: '<circle cx="7" cy="7" r="4.25"/><path d="m10.25 10.25 3.5 3.5"/>',
+    home: '<path d="M2.5 7.25 8 2.75l5.5 4.5v6H2.5z"/><path d="M6.5 13.25v-3.5h3v3.5"/>',
+    send: '<path d="M14 2 7.25 8.75M14 2 9.75 14l-2.5-5.25L2 6.25z"/>',
+    chart: '<path d="M2.5 13.5h11M4.75 11V7.5M8 11V4.5M11.25 11V8.5"/>',
+    list: '<path d="M5.75 4h7.75M5.75 8h7.75M5.75 12h7.75M2.5 4h.01M2.5 8h.01M2.5 12h.01"/>',
+  };
+  const svg = (n, c = '') => `<svg class="${c}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[n]}</svg>`;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+  $$('[data-i]').forEach((el) => {
+    if (el.classList.contains('mark') || el.hasAttribute('data-keep')) el.innerHTML = svg(el.dataset.i);
+    else el.outerHTML = svg(el.dataset.i, el.className);
+  });
+
+  // Motion: the same springs as the approved bar. POP for things that appear, GLIDE for things that move.
+  function spring(damping) {
+    const w = 5.8 / damping, wd = w * Math.sqrt(1 - damping ** 2), pts = [];
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40;
+      pts.push(i === 40 ? '1' : (1 - Math.exp(-damping * w * t) * (Math.cos(wd * t) + ((damping * w) / wd) * Math.sin(wd * t))).toFixed(4));
+    }
+    return `linear(${pts.join(', ')})`;
+  }
+  const POP = spring(0.72), GLIDE = spring(0.9), OUT = 'cubic-bezier(0.16, 1, 0.3, 1)', IN = 'cubic-bezier(0.5, 0, 0.75, 0)';
+  const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.documentElement.style.setProperty('--e', RM ? 'linear' : POP);
+  // With reduced motion every animation becomes a 120 ms fade, and moves happen at once.
+  function anim(el, kf, o = {}) {
+    if (!RM) return el.animate(kf, o);
+    const op = (k) => (k && 'opacity' in k ? Number(k.opacity) : 1);
+    const a = op(kf[0]), b = op(kf[kf.length - 1]);
+    if (a === b) return el.animate([], { duration: 0 });
+    return el.animate([{ opacity: a }, { opacity: b }], { duration: 120, easing: 'linear', fill: o.fill === 'forwards' ? 'forwards' : 'none' });
+  }
+
+  // --- The states of this screen (fictional data). Errors are listed in page order, top to bottom.
+  const GROUPS = {
+    errors: { name: 'Errors', icon: 'alert' },
+    empty: { name: 'Empty', icon: 'inbox' },
+    loading: { name: 'Loading', icon: 'loader' },
+    notices: { name: 'Notices', icon: 'info' },
+    dialogs: { name: 'Dialogs', icon: 'window' },
+  };
+  const STATES = [
+    { id: 'rate', group: 'errors', ok: true, title: 'Unit price unavailable', when: 'the price service does not answer.',
+      msg: "We could not get today's unit price. Try again in a few minutes.", code: 'server.js:311',
+      fx: ['banner', 'rateVal'], at: '[data-k="banner"]', hover: '[data-k="titles"]', pin: '[data-k="banner"]' },
+    { id: 'owner-off', group: 'errors', title: 'Owner is not active', when: "the owner's account is switched off.",
+      msg: 'This owner was switched off on 12 Oct 2026. Choose another owner.', code: 'server.js:214',
+      fx: ['err:owner'], at: '.fld[data-k="owner"]', pin: '.fld[data-k="owner"] .ctl' },
+    { id: 'shelf', group: 'errors', title: 'Shelf not allowed for this owner', when: 'the owner may not use this shelf.',
+      msg: 'This owner cannot put items on Shelf B. Choose another shelf.', code: 'js/items-new.js:388',
+      fx: ['err:shelf'], at: '.fld[data-k="shelf"]', pin: '.fld[data-k="shelf"] .ctl' },
+    { id: 'type', group: 'errors', title: 'Type not available', when: 'an admin has switched this type off.',
+      msg: 'The type Tool is not available on Shelf B right now. Choose another type.', code: 'js/items-new.js:441',
+      fx: ['err:type'], at: '.fld[data-k="type"]', pin: '.fld[data-k="type"] .ctl' },
+    { id: 'limit', group: 'errors', ok: true, title: 'Quantity above the shelf limit', when: 'the items on the shelf plus these go over the limit.',
+      msg: 'The quantity is above the shelf limit of 5,000 pcs.', code: 'js/items-new.js:612',
+      fx: ['err:amount', 'amountVal'], at: '.fld[data-k="amount"]', pin: '.fld[data-k="amount"] .ctl' },
+    { id: 'next', group: 'errors', title: 'Save is blocked', when: 'any error is still on the page.',
+      msg: 'Fix the errors above to save.', code: 'js/items-new.js:702',
+      fx: ['blocked'], at: '[data-k="next"]', pin: '.nextbtn' },
+    { id: 'no-owners', group: 'empty', title: 'No saved owners', when: 'the app has no owners yet.',
+      msg: 'No owners yet. Add a new owner in the next step.', code: 'server.js:236',
+      fx: ['empty'], at: ['.fld[data-k="owner"]', '.dd'], hover: '.fld[data-k="owner"]' },
+    { id: 'calc', group: 'loading', title: 'Totals are calculating', when: 'the unit price is on its way.',
+      note: 'No text. Gray bars shimmer where the figures will be.', code: 'server.js:288',
+      fx: ['loading'], at: '[data-k="figures"]' },
+    { id: 'shelf-check', group: 'notices', title: 'Shelf check this week', when: 'an admin posts a notice for the shelf.',
+      msg: 'Shelf B has a stock check this week. A new item can take up to 2 working days to show.', code: 'server.js:284',
+      fx: ['notice'], at: '[data-k="notice"]', hover: '[data-k="amountcard"]' },
+    { id: 'session', group: 'dialogs', title: 'Session expired', when: 'the user was away for 20 minutes.',
+      msg: 'Your session expired. You were away for 20 minutes. Sign in again to go on.', code: 'js/session.js:155',
+      fx: ['dialog'], at: '.dlg .box', hover: 'screen' },
+  ];
+  const byId = Object.fromEntries(STATES.map((s) => [s.id, s]));
+  const ERRORS = STATES.filter((s) => s.group === 'errors');
+  $$('[data-text]').forEach((el) => { el.textContent = byId[el.dataset.text].msg; });
+
+  const stage = $('#stage'), vp = $('.viewport'), page = $('.page'), ov = $('.ov'), col = $('.col');
+  const bar = $('.bar'), seg = $('.seg'), thumb = $('.seg .thumb'), bc = $('.bc'), simTag = $('.sim');
+  const sheet = $('.sheet'), tipEl = $('.tip'), dlg = $('.dlg'), btip = $('.btip'), toastEl = $('.toast'), fpill = $('.fpill'), fmini = $('.fpill .mini');
+
+  let mode = 'states', applied = new Set(), allOn = false, cur = 0, cardOn = false, sheetOpen = false, restoreCard = false, collapsed = false, token = 0;
+  let fxNow = new Set(), markers = [];
+
+  // --- Geometry. The frame, markers and card live inside the scrolling page, so they scroll with it.
+  const box = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height });
+  function rel(el) { const p = page.getBoundingClientRect(), r = el.getBoundingClientRect(); return box(r.left - p.left, r.top - p.top, r.width, r.height); }
+  function relStage(el) { const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect(); return box(r.left - s.left, r.top - s.top, r.width, r.height); }
+  function union(rs) {
+    const l = Math.min(...rs.map((r) => r.left)), t = Math.min(...rs.map((r) => r.top));
+    return box(l, t, Math.max(...rs.map((r) => r.right)) - l, Math.max(...rs.map((r) => r.bottom)) - t);
+  }
+  const grow = (r, d) => box(r.left - d, r.top - d, r.width + 2 * d, r.height + 2 * d);
+  const barH = () => (bar.hidden ? 0 : bar.offsetHeight);
+  const screenRect = () => box(12, vp.scrollTop + 12, page.clientWidth - 24, vp.clientHeight - barH() - 24);
+  // The part a state changes. While hovering a state that is not on yet, some point at where it will show.
+  function targetRect(s, hover = false) {
+    const sel = hover && !applied.has(s.id) && s.hover ? s.hover : s.at;
+    if (sel === 'screen') return screenRect();
+    const els = [].concat(sel).map((q) => $(q)).filter((e) => e && e.getClientRects().length);
+    return els.length ? union(els.map(rel)) : null;
+  }
+  function ensureVisible(r) {
+    const top = vp.scrollTop, seen = vp.clientHeight - barH();
+    let to = null;
+    if (r.top < top + 12) to = r.top - 24;
+    else if (r.bottom > top + seen - 12) to = Math.min(r.top - 24, r.bottom - seen + 24);
+    if (to !== null) vp.scrollTo({ top: Math.max(0, to), behavior: RM ? 'auto' : 'smooth' });
+  }
+
+  // --- Frames: the solid one marks the current state, the dashed one previews a state from the list.
+  function makeFrame(cls) {
+    const el = document.createElement('div');
+    el.className = cls; el.hidden = true; ov.append(el);
+    const f = {
+      on: false,
+      show(r, pad = 4) {
+        const to = { left: r.left - pad, top: r.top - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
+        let from = null;
+        if (f.on) { const cs = getComputedStyle(el); from = { left: parseFloat(cs.left), top: parseFloat(cs.top), width: parseFloat(cs.width), height: parseFloat(cs.height) }; }
+        el.getAnimations().forEach((a) => a.cancel());
+        for (const k in to) el.style[k] = to[k] + 'px';
+        el.hidden = false;
+        if (!from) { f.on = true; anim(el, [{ opacity: 0, transform: 'scale(1.04)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: POP }); return; }
+        const px = (o) => ({ left: o.left + 'px', top: o.top + 'px', width: o.width + 'px', height: o.height + 'px' });
+        anim(el, [px(from), px(to)], { duration: 420, easing: GLIDE });
+      },
+      hide() {
+        if (!f.on) return;
+        f.on = false; el.getAnimations().forEach((a) => a.cancel());
+        anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: IN }).onfinish = () => { if (!f.on) el.hidden = true; };
+      },
+    };
+    return f;
+  }
+  const ring = makeFrame('ring'), ghost = makeFrame('ring away');
+
+  // --- Page changes. Each state is a set of changes; the page only animates the ones that differ.
+  function slot(wrap, on, pop = false) {
+    const inner = wrap.firstElementChild;
+    [wrap, inner].forEach((x) => x.getAnimations().forEach((a) => a.cancel()));
+    if (on) {
+      wrap.dataset.on = '1'; wrap.hidden = false;
+      const h = wrap.offsetHeight;
+      anim(wrap, [{ height: '0px' }, { height: h + 'px' }], { duration: 260, easing: OUT });
+      // A message slides down 4 px and fades in; a banner or callout grows in.
+      anim(inner, pop ? [{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }],
+        { duration: pop ? 400 : 280, delay: 40, easing: pop ? POP : OUT, fill: 'backwards' });
+      return;
+    }
+    delete wrap.dataset.on;
+    if (wrap.hidden) return;
+    const h = wrap.offsetHeight;
+    anim(inner, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: IN, fill: 'forwards' }).onfinish = () => {
+      if (wrap.dataset.on) return;
+      anim(wrap, [{ height: h + 'px' }, { height: '0px' }], { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', fill: 'forwards' }).onfinish = () => {
+        if (wrap.dataset.on) return;
+        wrap.hidden = true; [wrap, inner].forEach((x) => x.getAnimations().forEach((a) => a.cancel()));
+      };
+    };
+  }
+  const FX = {
+    err(on, k) { const f = $(`.fld[data-k="${k}"]`); f.classList.toggle('invalid', on); slot($('.msg', f), on); },
+    banner(on) { slot($('[data-slot="banner"]'), on, true); },
+    blocked(on) { $('.nextbtn').classList.toggle('blocked', on); slot($('[data-slot="blocked"]'), on); },
+    notice(on) { slot($('[data-slot="notice"]'), on, true); },
+    loading(on) { $('[data-k="figures"]').classList.toggle('loading', on); },
+    empty(on) {
+      const f = $('.fld[data-k="owner"]'), dd = $('.dd', f);
+      f.classList.toggle('open', on); f.classList.toggle('none', on);
+      anim($(on ? '.ctl .ph' : '.has', f), [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: OUT });
+      dd.getAnimations().forEach((a) => a.cancel());
+      if (on) { dd.hidden = false; anim(dd, [{ opacity: 0, transform: 'translateY(-6px) scale(0.98)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: 60, easing: POP, fill: 'backwards' }); }
+      else anim(dd, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px)' }], { duration: 140, easing: IN }).onfinish = () => { if (!fxNow.has('empty')) dd.hidden = true; };
+    },
+    dialog(on) {
+      const scrim = $('.scrim', dlg), boxEl = $('.box', dlg);
+      [dlg, scrim, boxEl].forEach((x) => x.getAnimations().forEach((a) => a.cancel()));
+      vp.classList.toggle('locked', on);
+      if (on) {
+        dlg.style.bottom = barH() + 'px'; dlg.hidden = false;
+        anim(scrim, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: OUT });
+        anim(boxEl, [{ opacity: 0, transform: 'translateY(10px) scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 400, delay: 60, easing: POP, fill: 'backwards' });
+      } else anim(dlg, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: IN }).onfinish = () => { if (!fxNow.has('dialog')) dlg.hidden = true; };
+    },
+    amountVal() {}, rateVal() {},
+  };
+  function applyFx(next) {
+    const prev = fxNow; fxNow = next;
+    new Set([...prev, ...next]).forEach((f) => { if (next.has(f) !== prev.has(f)) { const [n, k] = f.split(':'); FX[n](next.has(f), k); } });
+    syncValues();
+  }
+  // The figures follow the state: a bigger quantity for the limit error, no unit price when the price is unavailable.
+  function syncValues(animate = true) {
+    const amt = fxNow.has('amountVal'), rate = fxNow.has('rateVal');
+    const V = { total: amt ? '6,200' : '1,250', fee: amt ? '18 pcs' : '12 pcs', after: amt ? '6,182 pcs' : '1,238 pcs',
+      rate: rate ? 'Unavailable' : '63.42 credits', gets: rate ? '' : amt ? '392,062.44' : '78,513.96' };
+    $$('[data-val]').forEach((el) => {
+      const v = V[el.dataset.val];
+      if (el.dataset.v === v) return;
+      el.dataset.v = v;
+      const put = () => { el.textContent = v || '0.00'; el.classList.toggle('empty', !v); el.classList.toggle('bad', v === 'Unavailable'); };
+      el.getAnimations().forEach((a) => a.cancel());
+      if (!animate) { put(); return; }
+      anim(el, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(3px)' }], { duration: 90, easing: IN }).onfinish = () => {
+        put(); anim(el, [{ opacity: 0, transform: 'translateY(-3px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: OUT });
+      };
+    });
+  }
+
+  // --- The card, in the Inspect skin, opens beside the changed part (in the margin right of the form when there is room).
+  function cardHtml(s, n) {
+    const head = n ? `<span class="tn">${n}</span>` : `<span class="gi g-${s.group}">${svg(GROUPS[s.group].icon)}</span>`;
+    const chip = s.ok ? `<span class="badge done">${svg('check')}Verified</span>` : '<span class="badge draft">Draft</span>';
+    const quote = s.note ? `<p class="quote note">${s.note}</p>` : `<p class="quote ${s.group === 'errors' ? 'q-err' : ''}">“${s.msg}”</p>`;
+    return `<div class="th">${head}<b>${s.title}</b>${chip}</div><p class="when"><span>When it shows:</span> ${s.when}</p>${quote}
+      <code class="code">${s.code}</code><div class="safe">${svg('shield')}Simulated in your browser. Nothing is sent.</div>`;
+  }
+  function showCard(s, n, r) {
+    const was = cardOn ? rel(tipEl) : null;
+    tipEl.getAnimations().forEach((a) => a.cancel());
+    $('.tb', tipEl).innerHTML = cardHtml(s, n);
+    tipEl.hidden = false;
+    const W = page.clientWidth, H = page.offsetHeight - barH(), w = tipEl.offsetWidth, h = tipEl.offsetHeight, gap = 14, c = rel(col);
+    const rx = Math.max(c.right, r.right) + gap;
+    let side, left, top, notch;
+    if (rx + w <= W - 10) {
+      side = 'right'; left = rx;
+      const ay = r.top + Math.min(r.height / 2, 28);
+      top = clamp(ay - 28, 8, H - h - 8); notch = ay - top;
+    } else {
+      side = r.bottom + gap + h <= H - 8 ? 'below' : 'above';
+      top = side === 'below' ? r.bottom + gap : r.top - gap - h;
+      left = clamp(r.left, 8, W - w - 8); notch = r.left + Math.min(r.width / 2, 40) - left;
+    }
+    Object.assign(tipEl.style, { left: left + 'px', top: top + 'px' });
+    tipEl.dataset.side = side;
+    tipEl.style.setProperty('--notch', clamp(notch, 16, (side === 'right' ? h : w) - 16) + 'px');
+    if (!was) {
+      cardOn = true;
+      anim(tipEl, [{ opacity: 0, transform: side === 'right' ? 'translateX(-6px) scale(0.94)' : `translateY(${side === 'below' ? -6 : 6}px) scale(0.94)` }, { opacity: 1, transform: 'none' }], { duration: 340, easing: POP });
+    } else {
+      // The card follows the frame a beat later.
+      anim(tipEl, [{ transform: `translate(${was.left - left}px, ${was.top - top}px)` }, { transform: 'none' }], { duration: 420, delay: 30, easing: GLIDE, fill: 'backwards' });
+      anim($('.tb', tipEl), [{ opacity: 0.35 }, { opacity: 1 }], { duration: 260, easing: OUT });
+    }
+    return box(left, top, w, h);
+  }
+  function hideCard() {
+    markers.forEach((m) => m.classList.remove('cur'));
+    if (!cardOn) return;
+    cardOn = false; tipEl.getAnimations().forEach((a) => a.cancel());
+    anim(tipEl, [{ opacity: 1 }, { opacity: 0, transform: 'scale(0.97)' }], { duration: 140, easing: IN }).onfinish = () => { if (!cardOn) tipEl.hidden = true; };
+  }
+
+  // --- All errors: a numbered red marker on each changed part.
+  function renderMarkers(animate) {
+    markers.forEach((m) => m.remove()); markers = [];
+    if (!allOn || mode !== 'states' || collapsed) return;
+    ERRORS.forEach((s, i) => {
+      const el = $(s.pin);
+      if (!el || !el.getClientRects().length) return;
+      const r = rel(el), m = document.createElement('button');
+      m.type = 'button'; m.className = 'mk'; m.textContent = i + 1; m.setAttribute('aria-label', `Error ${i + 1}: ${s.title}`);
+      m.style.left = r.left - 10 + 'px'; m.style.top = r.top - 10 + 'px';
+      m.addEventListener('mouseenter', () => { if (!sheetOpen) goTo(i, { scroll: false }); });
+      m.addEventListener('click', () => goTo(i));
+      ov.append(m); markers[i] = m;
+      if (animate) anim(m, [{ opacity: 0, transform: 'scale(0.3)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 40, easing: POP, fill: 'backwards' });
+    });
+  }
+  function hideMarkers() {
+    const old = markers; markers = [];
+    old.forEach((m) => { m.style.pointerEvents = 'none'; anim(m, [{ opacity: 1 }, { opacity: 0, transform: 'scale(0.6)' }], { duration: 140, easing: IN, fill: 'forwards' }).onfinish = () => m.remove(); });
+  }
+  // The stepper: the frame glides to error i, the card follows, the page scrolls it into view.
+  function goTo(i, { scroll = true } = {}) {
+    if (!allOn || mode !== 'states' || collapsed) return;
+    if (sheetOpen) openSheet(false, false);
+    i = clamp(i, 0, ERRORS.length - 1);
+    const dir = Math.sign(i - cur);
+    cur = i;
+    markers.forEach((m, j) => m && m.classList.toggle('cur', j === i));
+    const s = ERRORS[i], r = targetRect(s);
+    if (!r) return;
+    ring.show(r);
+    const c = showCard(s, i + 1, r);
+    updateStep(dir);
+    if (scroll) ensureVisible(union([grow(r, 14), c]));
+  }
+  function showSingle() {
+    const s = byId[[...applied][0]], r = s && targetRect(s);
+    if (!r) return;
+    ring.show(r);
+    const c = showCard(s, 0, r);
+    if (s.id !== 'session') ensureVisible(union([grow(r, 14), c]));
+  }
+
+  // --- Applying states. DemoTime's own marks step aside, the page changes, then the marks come back on the new parts.
+  function setApplied(ids, all = false) {
+    const t = ++token;
+    if (sheetOpen) openSheet(false, false);
+    applied = new Set(ids); allOn = all;
+    if (all) cur = 0;
+    hideCard(); ring.hide(); ghost.hide(); hideMarkers();
+    applyFx(new Set(ids.flatMap((id) => byId[id].fx)));
+    syncBar(true);
+    if (!applied.size || mode !== 'states' || collapsed) return;
+    setTimeout(() => {
+      if (t !== token || mode !== 'states' || collapsed) return;
+      if (!allOn) { showSingle(); return; }
+      renderMarkers(true);
+      setTimeout(() => { if (t === token && allOn && mode === 'states' && !collapsed && !sheetOpen) goTo(cur); }, RM ? 0 : ERRORS.length * 40 + 200);
+    }, RM ? 140 : 340);
+  }
+  const toggleAll = () => (allOn ? setApplied([]) : setApplied(ERRORS.map((s) => s.id), true));
+
+  // --- The bar
+  const INSPECT_HTML = '<span class="stat"><i class="dot ok"></i>12 inspectable</span><span class="sep">·</span><span class="stat"><i class="dot muted"></i>5 on other steps</span>';
+  const ONB_HTML = `<span class="stat">${svg('route')}3 tours</span><span class="sep">·</span><span class="stat"><i class="dot ok"></i>1 done</span><button type="button" class="soft tours">Choose a tour${svg('chevron', 'chev')}</button>`;
+  const STATES_HTML = `<button type="button" class="job st" aria-expanded="false" aria-haspopup="true"><span class="gico"></span><span class="jn">Normal</span>${svg('chevron', 'up')}</button>
+    <button type="button" class="tog" aria-pressed="false">${svg('alert')}All errors<span class="cnt">${ERRORS.length}</span></button>
+    <div class="stp" hidden><button type="button" class="sb back" aria-label="Previous error">${svg('chevl')}</button><span class="sn"><b>1</b> of ${ERRORS.length}</span><button type="button" class="sb fwd" aria-label="Next error">${svg('chevron')}</button></div>
+    <button type="button" class="end reset" hidden>${svg('reset')}Normal</button>`;
+
+  function vis(el, yes, animate = true) {
+    if (!el) return;
+    const now = !el.hidden && !el.dataset.out;
+    if (yes === now) return;
+    el.getAnimations().forEach((a) => a.cancel());
+    if (yes) {
+      el.hidden = false; delete el.dataset.out;
+      if (animate) anim(el, [{ opacity: 0, transform: 'scale(0.8)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: POP });
+      return;
+    }
+    if (!animate) { el.hidden = true; return; }
+    el.dataset.out = '1';
+    anim(el, [{ opacity: 1 }, { opacity: 0, transform: 'scale(0.9)' }], { duration: 140, easing: IN }).onfinish = () => { if (el.dataset.out) { el.hidden = true; delete el.dataset.out; } };
+  }
+  function setText(el, text, animate) {
+    if (el.dataset.t === text) return;
+    el.dataset.t = text; el.getAnimations().forEach((a) => a.cancel());
+    if (!animate) { el.textContent = text; return; }
+    anim(el, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(3px)' }], { duration: 90, easing: IN }).onfinish = () => {
+      el.textContent = text;
+      anim(el, [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: OUT });
+    };
+  }
+  function updateStep(dir = 0) {
+    const sn = $('.sn b', bc);
+    if (!sn) return;
+    $('.back', bc).disabled = cur === 0; $('.fwd', bc).disabled = cur === ERRORS.length - 1;
+    const v = String(cur + 1);
+    if (sn.textContent === v) return;
+    sn.textContent = v;
+    if (dir) anim(sn, [{ opacity: 0, transform: `translateY(${dir * 6}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: OUT });
+  }
+  function syncBar(animate = true) {
+    vis(simTag, applied.size > 0, animate);
+    vis(fmini, applied.size > 0, animate);
+    const st = $('.st', bc);
+    if (mode !== 'states' || !st) return;
+    const first = byId[[...applied][0]], g = allOn ? 'errors' : first ? first.group : '';
+    const gico = $('.gico', st);
+    if (gico.dataset.g !== g) {
+      gico.dataset.g = g; gico.className = 'gico' + (g ? ` g-${g}` : ''); gico.innerHTML = svg(g ? GROUPS[g].icon : 'layers');
+      if (animate) anim(gico, [{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: POP });
+    }
+    setText($('.jn', st), allOn ? `All errors · ${ERRORS.length}` : first ? first.title : 'Normal', animate);
+    $('.tog', bc).setAttribute('aria-pressed', String(allOn));
+    vis($('.stp', bc), allOn, animate);
+    updateStep(0);
+    vis($('.reset', bc), applied.size > 0, animate);
+  }
+  // The right side of the bar swaps with a short fade down, then the new items rise in one after another.
+  let swapT = 0;
+  function swap(html, after) {
+    if (bc.dataset.html === html) return;
+    bc.dataset.html = html;
+    const t = ++swapT;
+    bc.getAnimations().forEach((a) => a.cancel());
+    const out = anim(bc, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(4px)' }], { duration: 100, easing: IN, fill: 'forwards' });
+    out.onfinish = () => {
+      if (t !== swapT) return;
+      bc.innerHTML = html; if (after) after(); out.cancel();
+      [...bc.children].filter((c) => !c.hidden).forEach((c, i) => anim(c, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 300, delay: i * 45, easing: OUT, fill: 'backwards' }));
+    };
+  }
+  // The thumb: the leading edge goes first, it stretches over both modes for a moment, then the back edge catches up.
+  function placeThumb(fromBtn, animate = true) {
+    const b = mode ? $(`[data-mode="${mode}"]`, seg) : null;
+    thumb.getAnimations().forEach((a) => a.cancel());
+    if (!b) {
+      thumb.style.opacity = 0;
+      if (animate) anim(thumb, [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(0.86)' }], { duration: 150, easing: IN });
+      return;
+    }
+    const l = b.offsetLeft, w = b.offsetWidth;
+    Object.assign(thumb.style, { left: l + 'px', width: w + 'px', opacity: 1 });
+    if (!animate) return;
+    if (!fromBtn) { anim(thumb, [{ opacity: 0, transform: 'scale(0.7)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 320, easing: POP }); return; }
+    const fl = fromBtn.offsetLeft, fw = fromBtn.offsetWidth, left = Math.min(fl, l), right = Math.max(fl + fw, l + w);
+    anim(thumb, [{ left: fl + 'px', width: fw + 'px' }, { left: left + 'px', width: right - left + 'px', offset: 0.42 }, { left: l + 'px', width: w + 'px' }], { duration: 460, easing: GLIDE });
+  }
+  function leaveStates() { openSheet(false, false); hideCard(); ring.hide(); ghost.hide(); hideMarkers(); }
+  // A click on the lit mode turns it off, as Inspect does today. The simulated state stays until Reset.
+  function setMode(m) {
+    const next = m === mode ? null : m;
+    const fromBtn = mode ? $(`[data-mode="${mode}"]`, seg) : null;
+    if (mode === 'states') leaveStates();
+    mode = next;
+    $$('button', seg).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+    placeThumb(fromBtn);
+    swap(mode === 'states' ? STATES_HTML : mode === 'onboarding' ? ONB_HTML : INSPECT_HTML, () => { if (mode === 'states') syncBar(false); });
+    syncBar(true);
+    if (mode === 'states' && allOn) setTimeout(() => { if (mode === 'states' && allOn && !collapsed && !markers.length) renderMarkers(true); }, 180);
+  }
+
+  // --- State list
+  const rowHtml = (s) => `<li><button type="button" class="row ${applied.has(s.id) ? 'on' : ''}" data-id="${s.id}"><span class="ic g-${s.group}">${svg(GROUPS[s.group].icon)}</span>
+    <span class="rn">${s.title}<small>When: ${s.when}</small></span><span class="rt">${s.ok ? '' : '<span class="badge draft">Draft</span>'}${applied.has(s.id) ? svg('check', 'ok') : ''}</span></button></li>`;
+  function sheetHtml() {
+    const groups = Object.keys(GROUPS).map((g) => {
+      const list = STATES.filter((s) => s.group === g);
+      return `<div class="grp">${GROUPS[g].name}<span class="count">${list.length}</span></div><ul class="rows">${list.map(rowHtml).join('')}</ul>`;
+    }).join('');
+    return `<div class="sh-head">States of this screen<span class="count">${STATES.length}</span><span class="sh-hint">Hover to see where</span></div><div class="list">${groups}</div>`;
+  }
+  let ghostId = null, hoverT;
+  function openSheet(yes, restore = true) {
+    const btn = $('.st', bc);
+    if (yes) {
+      if (!btn || collapsed) return;
+      restoreCard = cardOn; hideCard(); ring.hide();
+      sheetOpen = true; btn.setAttribute('aria-expanded', 'true');
+      sheet.getAnimations().forEach((a) => a.cancel());
+      sheet.innerHTML = sheetHtml(); sheet.hidden = false;
+      const b = relStage(btn);
+      sheet.style.maxHeight = b.top - 16 + 'px';
+      sheet.style.left = clamp(b.left - 6, 8, stage.clientWidth - sheet.offsetWidth - 8) + 'px';
+      sheet.style.top = b.top - 8 - sheet.offsetHeight + 'px';
+      anim(sheet, [{ opacity: 0, transform: 'translateY(8px) scale(0.92)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: POP });
+      $$('.grp, .row', sheet).forEach((r, i) => anim(r, [{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 260, delay: 40 + i * 16, easing: OUT, fill: 'backwards' }));
+      return;
+    }
+    if (!sheetOpen) return;
+    sheetOpen = false;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    ghostId = null; clearTimeout(hoverT); ghost.hide();
+    sheet.getAnimations().forEach((a) => a.cancel());
+    anim(sheet, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(4px) scale(0.97)' }], { duration: 140, easing: IN }).onfinish = () => { if (!sheetOpen) sheet.hidden = true; };
+    const back = restore && restoreCard && mode === 'states' && applied.size > 0;
+    restoreCard = false;
+    if (back) { if (allOn) goTo(cur, { scroll: false }); else showSingle(); }
+  }
+  sheet.addEventListener('mouseover', (e) => {
+    const row = e.target.closest('.row');
+    if (!row || row.dataset.id === ghostId) return;
+    ghostId = row.dataset.id;
+    const s = byId[ghostId], r = targetRect(s, true);
+    if (r) ghost.show(r, s.hover === 'screen' && !applied.has(s.id) ? 0 : 6);
+    clearTimeout(hoverT);
+    // Rest on a row and the page brings its part into view.
+    hoverT = setTimeout(() => { if (ghostId === s.id && r && !(s.hover === 'screen' && !applied.has(s.id)) && !fxNow.has('dialog')) ensureVisible(r); }, 420);
+  });
+  sheet.addEventListener('mouseleave', () => { ghostId = null; clearTimeout(hoverT); ghost.hide(); });
+  sheet.addEventListener('click', (e) => {
+    const row = e.target.closest('.row');
+    if (row) setApplied([row.dataset.id]);
+  });
+
+  // --- Bar clicks
+  bc.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.classList.contains('st')) openSheet(!sheetOpen);
+    else if (b.classList.contains('tog')) toggleAll();
+    else if (b.classList.contains('back')) goTo(cur - 1);
+    else if (b.classList.contains('fwd')) goTo(cur + 1);
+    else if (b.classList.contains('reset')) setApplied([]);
+    else if (b.classList.contains('tours')) toast('Tours are not part of this mockup.');
+  });
+  seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMode(b.dataset.mode); });
+
+  // --- The pill folds the bar away; the folded pill keeps the Simulated tag.
+  function collapse(yes) {
+    if (yes === collapsed) return;
+    collapsed = yes;
+    bar.getAnimations().forEach((a) => a.cancel()); fpill.getAnimations().forEach((a) => a.cancel());
+    if (yes) {
+      openSheet(false, false); hideCard(); ring.hide(); ghost.hide(); hideMarkers(); hideBtip();
+      anim(bar, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(100%)' }], { duration: 200, easing: IN }).onfinish = () => {
+        if (!collapsed) return;
+        bar.hidden = true; if (fxNow.has('dialog')) dlg.style.bottom = '0px';
+      };
+      fpill.hidden = false;
+      anim(fpill, [{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 140, easing: POP, fill: 'backwards' });
+      return;
+    }
+    anim(fpill, [{ opacity: 1 }, { opacity: 0, transform: 'scale(0.85)' }], { duration: 120, easing: IN }).onfinish = () => { if (!collapsed) fpill.hidden = true; };
+    bar.hidden = false; dlg.style.bottom = barH() + 'px';
+    anim(bar, [{ opacity: 0, transform: 'translateY(100%)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 60, easing: GLIDE, fill: 'backwards' });
+    placeThumb(null, false);
+    if (mode === 'states' && allOn) setTimeout(() => { if (!collapsed && mode === 'states' && allOn && !markers.length) renderMarkers(true); }, 260);
+  }
+  $('.pill').addEventListener('click', () => collapse(true));
+  fpill.addEventListener('click', () => collapse(false));
+
+  // --- The page never submits: its actions only say so.
+  let btipT, toastT;
+  function hideBtip() {
+    if (btip.hidden || btip.dataset.out) return;
+    btip.dataset.out = '1';
+    anim(btip, [{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: IN }).onfinish = () => { if (btip.dataset.out) { btip.hidden = true; delete btip.dataset.out; } };
+  }
+  function blocked(el) {
+    const s = relStage(el);
+    delete btip.dataset.out; btip.getAnimations().forEach((a) => a.cancel()); btip.hidden = false;
+    const w = btip.offsetWidth, h = btip.offsetHeight, cx = s.left + s.width / 2, left = clamp(cx - w / 2, 8, stage.clientWidth - w - 8);
+    Object.assign(btip.style, { left: left + 'px', top: s.top - h - 10 + 'px' });
+    btip.style.setProperty('--ax', clamp(cx - left, 10, w - 10) + 'px');
+    anim(el, [{ transform: 'scale(1)' }, { transform: 'scale(0.97)' }, { transform: 'scale(1)' }], { duration: 220, easing: OUT });
+    anim(btip, [{ opacity: 0, transform: 'translateY(4px) scale(0.9)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: POP });
+    clearTimeout(btipT); btipT = setTimeout(hideBtip, 1600);
+  }
+  function toast(text) {
+    toastEl.textContent = text; toastEl.hidden = false; toastEl.getAnimations().forEach((a) => a.cancel());
+    anim(toastEl, [{ opacity: 0, transform: 'translate(-50%, 6px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], { duration: 300, easing: POP });
+    clearTimeout(toastT);
+    toastT = setTimeout(() => { anim(toastEl, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: IN }).onfinish = () => { toastEl.hidden = true; }; }, 1600);
+  }
+  stage.addEventListener('click', (e) => { const b = e.target.closest('.nextbtn, .dbtn, .add'); if (b) { e.preventDefault(); blocked(b); } });
+  vp.addEventListener('scroll', hideBtip, { passive: true });
+
+  document.addEventListener('click', (e) => { if (sheetOpen && !sheet.contains(e.target) && !e.target.closest('.st')) openSheet(false); });
+  // Escape closes one thing at a time: the list, then the card, then the mode.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (sheetOpen) openSheet(false);
+      else if (cardOn) { hideCard(); ring.hide(); }
+      else if (mode && !collapsed) setMode(mode);
+      return;
+    }
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    if (mode !== 'states' || !allOn || collapsed || e.altKey || e.metaKey || e.ctrlKey) return;
+    e.preventDefault();
+    goTo(cur + (e.key === 'ArrowRight' ? 1 : -1));
+  });
+  let rz;
+  addEventListener('resize', () => {
+    clearTimeout(rz);
+    rz = setTimeout(() => {
+      if (sheetOpen) openSheet(false, false);
+      if (!collapsed) placeThumb(null, false);
+      if (fxNow.has('dialog')) dlg.style.bottom = barH() + 'px';
+      if (mode !== 'states' || collapsed) return;
+      if (allOn) renderMarkers(false);
+      if (cardOn) { if (allOn) goTo(cur, { scroll: false }); else showSingle(); }
+    }, 120);
+  });
+
+  // --- Start: bar open, States on, the real page (Normal).
+  syncValues(false);
+  $$('button', seg).forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+  placeThumb(null, false);
+  bc.innerHTML = STATES_HTML; bc.dataset.html = STATES_HTML;
+  syncBar(false);
+</script>
+</body>
+</html>

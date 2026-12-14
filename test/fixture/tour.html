@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DemoTime tour fixture</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 24px; }
+  .nav-tabs { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .nav-tabs a { display: block; padding: 6px 12px; border: 1px solid #ccc; color: #333; text-decoration: none; }
+  .nav-tabs li.active a { border-color: #f07c22; }
+  .tab-pane { display: none; padding: 16px 0; }
+  .tab-pane.active { display: block; }
+  label { display: block; margin: 12px 0 4px; }
+  #far { margin: 140vh 0 100vh; }
+</style>
+</head>
+<body>
+<ul class="nav nav-tabs">
+  <li class="active"><a href="#pane-new" class="t-new">New item</a></li>
+  <li><a href="#pane-edit" class="t-edit">Edit item</a></li>
+  <li><a href="/elsewhere" class="t-away">Elsewhere</a></li>
+</ul>
+<div class="tab-content">
+  <div class="tab-pane active" id="pane-new">
+    <label for="type">Item type</label><select id="type"><option>Tool</option><option>Part</option></select>
+    <label for="shelf">Shelf</label><select id="shelf"><option>Choose a shelf</option></select>
+  </div>
+  <div class="tab-pane" id="pane-edit">
+    <label for="which">Item</label><select id="which"><option>Choose an item</option></select>
+    <button type="button" id="lookup" hidden>Shown after a lookup</button>
+  </div>
+</div>
+<form id="f"><button type="submit" id="next">Next</button></form>
+<button type="button" id="plain">Plain</button>
+<p id="far"><button type="button" id="far-btn">Far below</button></p>
+<script>
+  window.log = [];
+  document.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); log.push('submit'); });
+  document.getElementById('next').addEventListener('click', () => log.push('next'));
+  document.getElementById('plain').addEventListener('click', () => log.push('plain'));
+  document.getElementById('far-btn').addEventListener('click', () => log.push('far'));
+  for (const a of document.querySelectorAll('.nav-tabs a[href^="#"]')) {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      for (const el of document.querySelectorAll('.nav-tabs li, .tab-pane')) el.classList.remove('active');
+      a.parentElement.classList.add('active');
+      document.querySelector(a.getAttribute('href')).classList.add('active');
+    });
+  }
+  document.querySelector('.t-away').addEventListener('click', (e) => { e.preventDefault(); log.push('away'); });
+</script>
+</body>
+</html>

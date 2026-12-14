@@ -1,0 +1,17 @@
+{
+  "name": "demotime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "demotime": "./src/cli.js" },
+  "engines": { "node": ">=22.1" },
+  "workspaces": ["sandbox/react"],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "sandbox:node": "node sandbox/node/server.js",
+    "sandbox:react": "npm run dev --workspace sandbox/react",
+    "demotime:node": "node src/cli.js --target http://localhost:4500 --port 4410 --specs sandbox/node/.demotime --demo http://localhost:4500",
+    "demotime:react": "node src/cli.js --target http://localhost:4501 --port 4411 --specs sandbox/react/.demotime --demo http://localhost:4501"
+  },
+  "devDependencies": { "playwright-core": "1.63.0" }
+}

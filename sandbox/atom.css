@@ -1,0 +1,19 @@
+/* The stylesheet of the atom app. All stacks use it. Logical properties make ?dir=rtl mirror the layout. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #222; }
+
+header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 16px; background: #fff; border-bottom: 1px solid #ccc; }
+header label { margin-inline-start: auto; }
+
+#layout { display: flex; min-height: calc(100vh - 48px); }
+#sidebar { display: flex; flex-direction: column; gap: 8px; width: 200px; padding: 16px; border-inline-end: 1px solid #ccc; }
+#main { flex: 1; padding: 16px; }
+
+#items { margin: 16px 0; padding: 0; list-style: none; border-collapse: collapse; }
+ul#items { display: flex; flex-wrap: wrap; gap: 12px; }
+ul#items .item { display: flex; flex-direction: column; gap: 8px; width: 160px; padding: 12px; border: 1px solid #ccc; border-radius: 8px; }
+table#items td { padding: 6px 12px; border-bottom: 1px solid #ccc; }
+
+#error, #denied { color: #b00020; }
+#confirm { padding: 16px; border: 1px solid #ccc; border-radius: 8px; }

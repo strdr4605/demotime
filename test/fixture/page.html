@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DemoTime fixture</title>
+<style>
+  /* Aggressive global CSS: the bar must look the same anyway. */
+  * { all: revert; font: 40px/1.2 serif !important; color: red !important; box-sizing: content-box !important; }
+  demotime-bar { display: none; position: static; }
+  .tab-content > .tab-pane { display: none; }
+  .tab-content > .active { display: block; }
+</style>
+</head>
+<body>
+<!-- No id or class: the spec finds it by role and accessible name. The link with the same text must not match. -->
+<a href="#none">Go back</a>
+<button onclick="log.push('back')">
+  Go
+  back
+</button>
+
+<ul class="nav">
+  <li><a href="#one" class="active" data-tab>One</a></li>
+  <li><a href="#two" data-tab>Two</a></li>
+</ul>
+<div class="tab-content">
+  <div class="tab-pane active" id="one"><button id="save" onclick="log.push('save')">Save</button></div>
+  <div class="tab-pane" id="two"><button id="export" onclick="log.push('export')">Export</button></div>
+</div>
+
+<form id="search"><input name="q"><button type="submit" name="go">Go</button></form>
+
+<!-- Puts #approve below the fold: focus on it scrolls the page. -->
+<div id="filler" style="height: 150vh"></div>
+
+<section dir="rtl"><button id="approve" onclick="log.push('approve')">אשר</button></section>
+
+<script>
+  window.log = [];
+  document.getElementById('search').addEventListener('submit', (e) => { e.preventDefault(); log.push('submit'); });
+  for (const tab of document.querySelectorAll('[data-tab]')) {
+    tab.addEventListener('click', (e) => {
+      e.preventDefault();
+      for (const el of document.querySelectorAll('[data-tab], .tab-pane')) el.classList.remove('active');
+      tab.classList.add('active');
+      document.querySelector(tab.getAttribute('href')).classList.add('active');
+    });
+  }
+</script>
+<!-- A second copy of the tag: the bar must load once. -->
+<script type="module" src="/__demotime/bar.js"></script>
+</body>
+</html>

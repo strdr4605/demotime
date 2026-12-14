@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DemoTime states fixture</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 24px; max-width: 520px; }
+  label { display: block; margin: 12px 0 4px; }
+  #tip { display: none; color: #555; }
+</style>
+</head>
+<body>
+<h1>Order</h1>
+<p id="stock">In stock: 40 items</p>
+<label for="amount">Amount</label><input id="amount" name="amount" value="100">
+<label for="method">Delivery method</label><select id="method"><option>Courier</option><option>Locker</option></select>
+<p id="tip">Fees are lower for locker delivery.</p>
+<h2>Recent items</h2>
+<ul id="recent"><li>Blue box</li><li>Red box</li></ul>
+<p id="total">Total charge: 102.50 EUR</p>
+<div id="row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px;">
+  <input id="first" name="first" placeholder="First name" aria-label="First name">
+  <input id="last" name="last" placeholder="Last name" aria-label="Last name">
+</div>
+<input id="coupon" name="coupon" aria-label="Coupon" hidden>
+<form id="f"><button type="submit" id="next">Next</button></form>
+<script>
+  window.log = [];
+  document.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); log.push('submit'); });
+  document.getElementById('next').addEventListener('click', () => log.push('next'));
+</script>
+</body>
+</html>

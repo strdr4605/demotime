@@ -1,0 +1,34 @@
+{
+  "screen": "demo",
+  "match": "/demo",
+  "roles": ["viewer", "admin"],
+  "annotations": {
+    "save": {
+      "selector": "#save",
+      "does": "Saves the record.",
+      "opens": "Nothing. A toast shows the result.",
+      "permission": {
+        "rule": "users.edit",
+        "roles": { "viewer": "denied", "admin": "allowed" },
+        "status": "verified",
+        "evidence": "app/perm.py:12"
+      },
+      "evidence": ["app/views.py:40", "app/templates/form.html:7", "html/a_long_directory/with_a_very_long_directory_name/item_list_page.js:702"],
+      "status": "verified"
+    },
+    "search": {
+      "selector": "[name=go]",
+      "does": "Searches users.",
+      "opens": "The result list below.",
+      "permission": { "rule": "users.view", "roles": { "viewer": "allowed" }, "status": "needs-confirmation" },
+      "evidence": ["app/views.py:88"],
+      "status": "needs-confirmation"
+    },
+    "export": { "selector": "#export", "does": "Exports a CSV file.", "status": "verified" },
+    "approve": { "selector": "#approve", "does": "Approves the request.", "status": "needs-confirmation" },
+    "back": { "selector": "role=button[name=\"Go back\"]", "does": "Goes to the previous page.", "status": "verified" },
+    "broken-role": { "selector": "role=button[name=Go back]", "does": "Malformed role selector." },
+    "missing": { "selector": "#does-not-exist", "does": "Not on the page." },
+    "broken": { "selector": "##bad", "does": "Invalid selector." }
+  }
+}

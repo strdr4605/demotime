@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wizard, step 1</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 24px; }
+  label { display: block; margin: 12px 0 4px; }
+  .error { color: #b42318; }
+</style>
+</head>
+<body>
+<h1>Step 1</h1>
+<!--error-->
+<form method="post" action="/wiz/one" id="form">
+  <label for="amount">Amount</label><input id="amount" name="amount" autocomplete="off">
+  <p><button type="submit" id="next">Next</button>
+  <button type="button" id="next-js" onclick="document.getElementById('form').submit()">Next (script)</button></p>
+</form>
+</body>
+</html>

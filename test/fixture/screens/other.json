@@ -1,0 +1,1 @@
+{ "screen": "other", "match": "/other", "roles": ["viewer"], "annotations": { "x": { "selector": "#save", "does": "Must not load on /demo." } } }

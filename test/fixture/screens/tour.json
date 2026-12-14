@@ -1,0 +1,54 @@
+{
+  "screen": "tour",
+  "match": "/tour",
+  "roles": ["viewer", "admin"],
+  "annotations": {
+    "tab-new": {
+      "selector": ".nav-tabs a.t-new",
+      "does": "Shows the New item form.",
+      "permission": { "roles": { "viewer": "denied", "admin": "allowed" }, "status": "verified" },
+      "status": "verified"
+    },
+    "tab-edit": { "selector": ".nav-tabs a.t-edit", "does": "Shows the Edit item form.", "status": "verified" },
+    "tab-away": { "selector": ".nav-tabs a.t-away", "does": "Leaves the page.", "status": "verified" },
+    "new-type": { "selector": "#type", "does": "Picks the item type.", "status": "verified" },
+    "new-shelf": { "selector": "#shelf", "does": "Picks the shelf.", "status": "verified" },
+    "edit-which": { "selector": "#which", "does": "Picks the item to edit.", "status": "verified" },
+    "edit-lookup": { "selector": "#lookup", "does": "Shows after a lookup.", "status": "verified" },
+    "next": { "selector": "#next", "does": "Saves.", "status": "verified" },
+    "far": { "selector": "#far-btn", "does": "Sits far below the fold.", "status": "verified" }
+  },
+  "tours": [
+    {
+      "id": "add-item",
+      "title": "Add a new item",
+      "status": "verified",
+      "steps": [
+        { "key": "tab-new", "short": "Tab", "title": "Open the New item tab", "press": true },
+        { "key": "new-type", "short": "Type", "title": "Pick the item type", "text": "Tool or Part. It filters the Shelf list." },
+        { "key": "new-shelf", "short": "Shelf", "title": "Pick the shelf" },
+        { "key": "next", "short": "Save", "title": "Save with Next" },
+        { "key": "far", "short": "Far", "title": "Look further down" }
+      ]
+    },
+    {
+      "id": "edit-item",
+      "title": "Edit an item",
+      "steps": [
+        { "key": "tab-edit", "short": "Tab", "title": "Open the Edit item tab", "press": true },
+        { "key": "edit-which", "short": "Item", "title": "Pick the item" },
+        { "key": "edit-lookup", "short": "Lookup", "title": "Look up the item" },
+        { "key": "nope", "short": "Gone", "title": "A step whose key is missing" },
+        { "key": "next", "short": "Save", "title": "Save with Next" }
+      ]
+    },
+    {
+      "id": "leave",
+      "title": "Leave the page",
+      "steps": [
+        { "key": "tab-away", "short": "Away", "title": "A tab that leaves the page", "press": true },
+        { "key": "next", "short": "Save", "title": "Save with Next" }
+      ]
+    }
+  ]
+}

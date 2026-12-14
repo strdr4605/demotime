@@ -1,0 +1,8 @@
+{
+  "screen": "wiz-three",
+  "title": "Wizard, step 3",
+  "match": "/wiz/three",
+  "annotations": {
+    "confirm": { "selector": "#confirm", "does": "Saves the order.", "status": "verified" }
+  }
+}
