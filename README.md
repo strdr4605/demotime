@@ -6,6 +6,67 @@ The annotations come from the JSON files in `.demotime/screens/` of the app.
 
 DemoTime does not depend on the stack of the app. It has no runtime dependencies.
 
+## How it works
+
+One page load, as it is today. The blue band is what DemoTime adds to the usual request.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser<br/>localhost:4400
+  participant P as DemoTime proxy<br/>src/proxy.js
+  participant A as Your app<br/>--target
+  participant S as Spec files<br/>.demotime/screens/*.json
+
+  B->>P: GET /items
+  P->>A: the same request
+  A-->>P: HTML page
+  P-->>B: HTML page with one script tag added
+
+  rect rgba(69, 133, 136, 0.3)
+    B->>P: GET /__demotime/bar.js
+    P-->>B: the bar (from src/, not from the app)
+    B->>P: GET /__demotime/screens.json, then each screen file
+    P->>S: read the folder and the files
+    S-->>P: JSON
+    P-->>B: all screen specs
+    Note over B: The bar goes into a shadow DOM on the page.<br/>It uses the screen whose match is the URL path.
+  end
+```
+
+The spec files are the source of truth. Each part of a spec file feeds one mode of the bar. The dashed boxes are planned commands: they are not in the code yet.
+
+```mermaid
+flowchart LR
+  author["Engineer or agent"]
+  specs["Spec files<br/>.demotime/screens/*.json<br/>in the app repo"]
+  serve["demotime --target URL<br/>proxy and bar, src/cli.js"]
+  bar["Bar on the app page<br/>src/bar.js"]
+  inspect["Inspect<br/>annotations: does, opens, who can use it, evidence"]
+  onboarding["Onboarding<br/>tours: the steps of a job"]
+  states["States<br/>states: errors, empty, loading, notices, dialogs"]
+  init["[planned] demotime init<br/>makes .demotime/ and a sample screen"]
+  check["[planned] demotime check<br/>validates the specs, no browser"]
+  test["[planned] demotime test<br/>finds each selector in headless Chrome"]
+
+  author -->|writes| specs
+  specs --> serve --> bar
+  bar --> inspect
+  bar --> onboarding
+  bar --> states
+  init -.->|creates| specs
+  specs -.-> check
+  specs -.-> test
+
+  classDef planned fill:#4585884d,stroke:#076678,stroke-dasharray:8 4
+  class init,check,test planned
+  classDef files stroke-width:3px
+  class specs files
+```
+
+Legend: solid box and solid arrow = works today · dashed box with `[planned]` and dashed arrow = planned in `docs/plan.md` · thick border = files in the app repo.
+
+The proxy also removes the `Content-Security-Policy` header and the `Secure` flag of cookies, so that the bar loads over plain `http`. Thus DemoTime is for a local app only (see "Safety").
+
 ## Safety: read this first
 
 - Use DemoTime only with an app that runs on your computer. The proxy listens on `127.0.0.1` only.
