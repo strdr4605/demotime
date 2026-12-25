@@ -69,6 +69,18 @@ eachStack((t) => {
     assert.equal(await t.counts(), '7 inspectable · 2 on other tabs');
   });
 
+  test('the path changes and the page does not: the counts are those of the new path', async () => {
+    await t.open('/items');
+    await t.page.evaluate(() => history.replaceState(null, '', '/items/new'));
+    await t.settle();
+    // No part of the form is on this page.
+    assert.notEqual(await t.text('.summary'), '7 inspectable · 2 on other tabs');
+
+    await t.page.evaluate(() => history.replaceState(null, '', '/items'));
+    await t.settle();
+    assert.equal(await t.counts(), '7 inspectable · 2 on other tabs');
+  });
+
   test('the open bar stays open after a change of the user, and shows the counts of that user', async () => {
     await t.open('/items');
     await t.page.selectOption('#user', 'viewer');

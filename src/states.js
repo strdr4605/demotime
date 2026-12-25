@@ -122,7 +122,7 @@ const GUARD = { blockAll: () => false, allows: () => false, pressing: () => fals
 // covers and the dialog sit immediately before the bar, in its shadow root. The changes go into the page itself, and each
 // keeps what it replaced, so Normal gives the page back exactly. The bar calls update() after each page check,
 // setOn() when the mode changes, escape() on Escape and reset() when it collapses. `tag` is the Simulated tag.
-export function createStates({ bar, slot, tag, setGuard, otherMode = () => false, icon, esc }) {
+export function createStates({ bar, slot, tag, setGuard, otherMode = () => false, follow = () => {}, icon, esc }) {
   const css = document.createElement('style');
   css.textContent = STYLES;
   const layer = node('div', 'slayer');
@@ -146,10 +146,11 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
   let states = [];
   let entries = [];
   let applied = new Map(); // state position in the list -> { s, undo: [functions], added: [nodes that fade out on Normal] }
+  let covered = []; // the parts that a state hides or shows: { el, was: Map of entry -> its status on the real page }
   let all = null; // All errors: { plan, at }
   let fading = null; // the undo of a Normal that is still fading out
   let framed = null; // the part in the frame
-  let cardAt = null; // { s, el } while the card is open
+  let cardAt = null; // { s, el, withFrame } while the card is open
   let shims = []; // loading covers: { el, box }
   let notes = []; // messages drawn in this layer, for parts in a grid or flex row: { el, box }
   let marks = []; // the numbers of All errors: { el, box, ps }
@@ -194,6 +195,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     states = nextStates;
     entries = nextEntries;
     if (gone) reset(true);
+    checkFrame();
     queueReposition();
   }
 
@@ -393,6 +395,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
   // Hover a row: a dashed frame on each part the state changes.
   function drawBoxes(s) {
     clearBoxes();
+    const entries = realEntries();
     for (const k of keysOf(s)) {
       const el = onPage(s, k, entries) ? partEl(s, k) : null;
       if (!el || !isShown(el)) continue;
@@ -457,7 +460,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     }
     markControls();
     paintMarks();
-    showCard(byId(p.id), partEl(byId(p.id), p.anchor), true);
+    showCard(byId(p.id), errorPart(p), true);
   }
 
   // Back to the real page. Everything DemoTime added fades out, then every change is undone, newest first.
@@ -466,11 +469,16 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     const recs = [...applied.values()].reverse();
     applied = new Map();
     all = null;
+    // First of all: nothing that goes wrong below can leave the simulation on.
+    takeOff(recs, quiet);
     clearMarks();
     closeCard();
     markControls();
     markTag();
     settle();
+  }
+
+  function takeOff(recs, quiet) {
     if (!recs.length) return;
     const added = recs.flatMap((r) => r.added);
     const fades = quiet ? [] : added.map((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduced() ? 120 : 160, easing: EASE_IN, fill: 'forwards' }));
@@ -498,6 +506,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
   }
 
   function apply(s) {
+    const entries = realEntries();
     const rec = { s, undo: [], added: [] };
     for (const c of s.changes) {
       if (c.dialog) openDialog(c.dialog, rec);
@@ -516,6 +525,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
 
   // The changes of one part. Each pushes its undo, which puts back exactly what was there.
   function change(el, c, rec) {
+    if (c.hide || c.show) rec.undo.push(cover(el));
     if (c.invalid || c.show || c.hide || c.disabled) {
       const old = ['style', 'aria-invalid', 'aria-disabled', 'hidden', 'disabled'].map((n) => [n, el.getAttribute(n)]);
       rec.undo.push(() => {
@@ -673,6 +683,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     framed = el;
     cancelAll(ring);
     ring.hidden = false;
+    follow();
     if (from) return ringMover.go({ from, duration: 420 });
     ringMover.go();
     if (reduced()) ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
@@ -696,7 +707,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
       frame(el);
     } else unframe();
     const was = cardAt && !card.hidden ? boxOf(card) : null;
-    cardAt = { s, el };
+    cardAt = { s, el, withFrame };
     card.dataset.side = '';
     cancelAll(card);
     body.innerHTML = cardHtml(s);
@@ -705,6 +716,20 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     cardMover.go();
     if (reduced()) card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
     else card.animate([{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: POP });
+  }
+
+  // The page removed or hid the part in the frame, or a part shows again: the frame and the card go to the highest part
+  // of the state that shows. With no such part, the frame goes and the card stays above the bar. The page does not
+  // scroll: the person did not ask for this move.
+  // shortcut: with no frame, a part that comes back by a style rule alone shows its frame only at the next page check.
+  function checkFrame() {
+    if (!cardAt?.withFrame || (cardAt.el && isShown(cardAt.el))) return;
+    const el = firstPart(cardAt.s);
+    if (el === cardAt.el) return;
+    cardAt.el = el;
+    card.dataset.side = '';
+    if (el) frame(el);
+    else unframe();
   }
 
   function closeCard() {
@@ -754,7 +779,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     for (const p of all.plan) byAnchor.set(p.anchor, [...(byAnchor.get(p.anchor) ?? []), p]);
     let i = 0;
     for (const [anchor, ps] of byAnchor) {
-      const el = partEl(byId(ps[0].id), anchor);
+      const el = errorPart(ps[0]) ?? partEl(byId(ps[0].id), anchor);
       if (!el) continue;
       const label = ps.map((p) => p.n).join(', ');
       const box = node('button', 'mk', label);
@@ -778,6 +803,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
 
   function paintMarks() {
     for (const m of marks) {
+      m.el = errorPart(shownError(m)) ?? m.el;
       const r = m.el.getBoundingClientRect();
       m.box.style.left = `${r.left - 10}px`;
       m.box.style.top = `${r.top - 10}px`;
@@ -796,14 +822,13 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     const box = e.target.closest?.('.mk');
     const m = box && marks.find((x) => x.box === box);
     if (!m) return;
-    const p = m.ps.find((x) => applied.has(x.id)) ?? m.ps[0];
-    showCard(byId(p.id), m.el, true);
+    showCard(byId(shownError(m).id), m.el, true);
   }
 
   function onMarkOut(e) {
     if (!all || !e.target.closest?.('.mk') || e.relatedTarget?.closest?.('.mk')) return;
     const p = all.plan[all.at];
-    showCard(byId(p.id), partEl(byId(p.id), p.anchor), true);
+    showCard(byId(p.id), errorPart(p), true);
   }
 
   function queueReposition() {
@@ -811,13 +836,17 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      ringMover.snap();
-      cardMover.snap();
-      paintMarks();
-      for (const sh of shims) paintBox(sh, 0);
-      for (const n of notes) paintNote(n);
-      for (const b of boxes) paintBox(b, 4);
+      reposition();
     });
+  }
+
+  function reposition() {
+    ringMover.snap();
+    cardMover.snap();
+    paintMarks();
+    for (const sh of shims) paintBox(sh, 0);
+    for (const n of notes) paintNote(n);
+    for (const b of boxes) paintBox(b, 4);
   }
 
   // --- Parts
@@ -835,14 +864,48 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     return entries.find((e) => e.spec === s.spec && e.key === key)?.el ?? null;
   }
 
+  // The part that an error of All errors marks: its highest part, or, when the state hides that one, the highest
+  // part that shows.
+  function errorPart(p) {
+    const el = partEl(byId(p.id), p.anchor);
+    return el && isShown(el) ? el : firstPart(byId(p.id));
+  }
+
+  // The error that a number stands for now: errors on one part share the number, and one of them is on.
+  function shownError(m) {
+    return m.ps.find((p) => applied.has(p.id)) ?? m.ps[0];
+  }
+
+  // The bar reads the page with the simulated state on it. These are the entries as the real page has them: a part
+  // that only the state hides is on the page, and a part that only the state shows is not. The page can remove or
+  // replace a part while the state is on. The state does not touch the new one: its own status is the real one.
+  function realEntries() {
+    return entries.map((e) => ({ ...e, status: covered.find(({ el, was }) => was.has(e) && el.contains(e.el))?.was.get(e) ?? e.status }));
+  }
+
+  // Before a state hides or shows `el`: keeps the real status of the parts in it. Gives the undo.
+  function cover(el) {
+    const real = realEntries();
+    const was = new Map(entries.flatMap((e, i) => (e.el && el.contains(e.el) ? [[e, real[i].status]] : [])));
+    const cov = { el, was };
+    covered.push(cov);
+    return () => {
+      covered = covered.filter((x) => x !== cov);
+      // The next state can go on before the bar reads the page again.
+      for (const [e, status] of was) if (el.contains(e.el)) e.status = status;
+    };
+  }
+
   // A state can be picked when every part it changes is on the page (a dialog needs none).
   function pickable(s) {
+    const entries = realEntries();
     return s.changes.every((c) => !c.key || onPage(s, c.key, entries));
   }
 
   // The top-most part the state changes, or the dialog's box.
   function firstPart(s) {
     if (s.changes.some((c) => c.dialog)) return dialog.querySelector('.dbox');
+    const entries = realEntries();
     const els = keysOf(s)
       .map((k) => (onPage(s, k, entries) ? partEl(s, k) : null))
       .filter((el) => el && isShown(el));
@@ -852,11 +915,11 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
   // The top of each part on screen, from the top of the page, for numberErrors.
   function topsOfParts() {
     const tops = new Map();
-    for (const e of entries) if (e.status === 'visible') tops.set(e.key, e.el.getBoundingClientRect().top + window.scrollY);
+    for (const e of realEntries()) if (e.status === 'visible') tops.set(e.key, e.el.getBoundingClientRect().top + window.scrollY);
     return tops;
   }
 
-  return { update, setOn, escape, reset, settle, active: () => applied.size > 0 };
+  return { update, setOn, escape, reset, settle, reposition, framed: () => framed, active: () => applied.size > 0 };
 }
 
 // A node DemoTime adds to the page. It carries data-demotime, so the page's own nodes are easy to tell apart.

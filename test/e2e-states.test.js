@@ -125,7 +125,7 @@ eachStack((t) => {
     assert.equal(await t.bar('.simtag').isVisible(), false);
   });
 
-  test('All errors frames the error note that it shows', { todo: 'known bug 2: the frame is at the hidden list, a box of 8 px at the top left corner' }, async () => {
+  test('All errors frames the error note that it shows', async () => {
     await t.open('/items');
     await t.mode('states');
     await t.bar('.tog').click();
@@ -133,7 +133,7 @@ eachStack((t) => {
     assert.ok(await t.framed('.ring.sframe', '#error'));
   });
 
-  test('with one state on, a different state of the same part can be picked from the list', { todo: 'new bug: with a state on, each state of the hidden list shows as Not on this page and cannot be picked' }, async () => {
+  test('with one state on, a different state of the same part can be picked from the list', async () => {
     await t.open('/items');
     await pick('no-items');
 
@@ -145,6 +145,170 @@ eachStack((t) => {
     await t.settle();
     assert.deepEqual(await t.shown(), [false, false, true]);
   });
+
+  test('with one state on, All errors still counts the errors of the parts that the state hides', async () => {
+    await t.open('/items');
+    await pick('no-items');
+    assert.equal(await t.text('.tog'), 'All errors 1');
+
+    await t.bar('.tog').click();
+    await t.settle();
+    assert.deepEqual(await t.shown(), [false, false, true]);
+  });
+
+  test('a state of a part that the page itself hides cannot be picked', async () => {
+    await t.open('/items?state=empty');
+    await t.mode('states');
+    await t.bar('.sbtn').click();
+    await t.settle();
+    assert.equal(await t.bar('.slist .row[data-id="load-failed"]').isDisabled(), true);
+  });
+
+  test('Normal puts the real page back when the page removed the part that the state hides', async () => {
+    await t.open('/items');
+    await pick('load-failed');
+
+    await t.page.evaluate(() => document.querySelector('#items').remove());
+    await assertNormal([false, false, false]);
+  });
+
+  test('Normal puts the real page back when the page removed a part in the part that the state hides', async () => {
+    await t.open('/items');
+    await pick('load-failed');
+
+    await t.page.evaluate(() => {
+      for (const button of document.querySelectorAll('#items .delete')) button.remove();
+    });
+    await assertNormal([true, false, false]);
+    assert.equal(await t.page.locator('.item').count(), 3);
+  });
+
+  test('the page replaces the part that the state hides: the new part keeps its own look, also after Normal', async () => {
+    await t.open('/items');
+    const html = await t.page.evaluate(() => document.querySelector('#items').outerHTML);
+    await pick('load-failed');
+
+    await t.page.evaluate((html) => {
+      document.querySelector('#items').outerHTML = html;
+    }, html);
+    await t.settle();
+    assert.deepEqual(await t.shown(), [true, false, true]);
+    assert.equal(await t.text('.tog'), 'All errors 1');
+
+    await assertNormal([true, false, false]);
+    assert.equal(await t.page.locator('.item').count(), 3);
+  });
+
+  test('the page replaces the part that the state hides with a hidden one: after Normal its errors do not count', async () => {
+    await t.open('/items');
+    await pick('load-failed');
+
+    await t.page.evaluate(() => {
+      document.querySelector('#items').outerHTML = '<table id="items" hidden></table>';
+    });
+    await assertNormal([false, false, false]);
+    assert.equal(await t.text('.tog'), 'All errors 0');
+  });
+
+  test('the page removes the part that the state hides and adds it again: Normal shows it', async () => {
+    await t.open('/items');
+    await pick('load-failed');
+
+    const items = await t.page.evaluateHandle(() => {
+      const el = document.querySelector('#items');
+      el.remove();
+      return el;
+    });
+    await t.settle();
+    await t.page.evaluate((el) => document.querySelector('#main').append(el), items);
+    await t.settle();
+    assert.equal(await t.text('.tog'), 'All errors 1');
+
+    await assertNormal([true, false, false]);
+    assert.equal(await t.page.locator('.item').count(), 3);
+  });
+
+  test('the frame of a state follows a move that no event tells, and stops when the frame goes', async () => {
+    await t.open('/items');
+    await pick('load-failed');
+    assert.ok(await t.framed('.ring.sframe', '#error'));
+
+    await t.addRule('#main { padding-top: 90px }');
+    await t.settle();
+    assert.ok(await t.framed('.ring.sframe', '#error'));
+
+    await t.bar('.sreset').click();
+    await t.settle();
+    assert.equal(await t.frameRequests(), 0);
+  });
+
+  test('the page removes the part in the frame: the frame goes and its loop stops; the part comes back with its frame', async () => {
+    await t.open('/items');
+    await pick('load-failed');
+
+    const error = await t.page.evaluateHandle(() => {
+      const el = document.querySelector('#error');
+      el.remove();
+      return el;
+    });
+    await assertNoFrame();
+
+    await t.page.evaluate((el) => document.querySelector('#main').append(el), error);
+    await t.settle();
+    assert.ok(await t.framed('.ring.sframe', '#error'));
+
+    await assertNormal([true, false, false]);
+  });
+
+  test('a style rule hides the part in the frame: the frame goes and its loop stops', async () => {
+    await t.open('/items');
+    await pick('load-failed');
+
+    await t.addRule('#error { display: none !important }');
+    await assertNoFrame();
+
+    await assertNormal([true, false, false]);
+  });
+
+  test('the part in the frame goes away and a different part of the state shows: the frame goes to that part', async () => {
+    await t.open('/items');
+    const html = await t.page.evaluate(() => document.querySelector('#items').outerHTML);
+    await pick('load-failed');
+
+    await t.page.evaluate((html) => {
+      document.querySelector('#items').outerHTML = html;
+      document.querySelector('#error').remove();
+    }, html);
+    await t.settle();
+    assert.ok(await t.framed('.ring.sframe', '#items'));
+
+    await assertNormal([true, false, false]);
+  });
+
+  // No part of the state shows: no frame, no work in each frame, and the card is directly above the bar.
+  async function assertNoFrame() {
+    await t.settle();
+    assert.equal(await t.bar('.ring.sframe').isVisible(), false);
+    assert.equal(await t.frameRequests(), 0);
+
+    const [card, bar] = await Promise.all([t.bar('.scard').boundingBox(), t.bar('.bar').boundingBox()]);
+    assert.ok(card.y > 100 && card.y + card.height <= bar.y, `the card is at y ${card.y}, the bar at y ${bar.y}`);
+  }
+
+  // Presses Normal: the page shows the given parts (see t.shown), nothing is simulated, and no script fails.
+  async function assertNormal(shown) {
+    const errors = [];
+    t.page.on('pageerror', (err) => errors.push(err.message));
+    await t.settle();
+
+    await t.bar('.sreset').click();
+    await t.settle();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(await t.shown(), shown);
+    assert.equal(await t.text('.sbtn'), 'Normal');
+    assert.equal(await t.bar('.simtag').isVisible(), false);
+    assert.equal(await t.bar('.sreset').isVisible(), false);
+  }
 
   // Sets States on and picks one state from the list of states.
   async function pick(id) {

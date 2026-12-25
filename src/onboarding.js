@@ -198,7 +198,7 @@ const DONE_KEY = 'demotime:done:';
 // The Onboarding UI. It lives in the bar's shadow root: its controls in `slot` (inside the bar); the frame,
 // the cards and the job list immediately before the bar. The bar calls update() after each page check, setOn() when
 // the mode changes, and escape() on Escape. `setGuard` sets the bar's press guard; `icon`, `esc` and `roleChip` are the bar's.
-export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, roleChip, isDemo = () => false }) {
+export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, roleChip, isDemo = () => false, follow = () => {} }) {
   const css = document.createElement('style');
   css.textContent = STYLES;
   const layer = node('div', 'layer');
@@ -221,6 +221,8 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   let tours = [];
   let entries = [];
   let here = []; // the screen names of this page
+  let path = location.pathname; // the path that `here` belongs to
+  let routed = false; // a single-page app changed the route: the referrer is not the page before any more
   let problems = [];
   let jobUid = null; // the job in the bar
   let autoUid = null; // the job of the open tab
@@ -249,6 +251,9 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   function update(nextTours, nextEntries, names) {
     tours = nextTours;
     entries = nextEntries;
+    const moved = location.pathname !== path;
+    if (moved) routed = true;
+    path = location.pathname;
     here = names;
     problems = tours.flatMap((t) => {
       const out = [];
@@ -263,6 +268,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     if (!on || !tours.length) return;
     // A new page: a tour of the old page ends.
     if (tour && !tours.some((t) => t.uid === jobUid)) finish(false, true);
+    if (tour && moved) changeRoute();
     const auto = pickAuto();
     if (auto !== autoUid) {
       autoUid = auto;
@@ -308,6 +314,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     window.addEventListener('resize', queueReposition, { signal });
     window.addEventListener('pagehide', onPageHide, { signal });
     window.addEventListener('submit', onSubmit, { signal });
+    window.addEventListener('click', onSendClick, { signal, capture: true });
     setGuard({ blockAll: () => tour !== null, allows: allowsPress, pressing: (e) => isPressEvent(pressed, e), open: sending, sends: onSend });
     autoUid = pickAuto();
     jobUid = autoUid;
@@ -358,11 +365,33 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
 
   // The page goes away with a tour on (a link, a sent form, Back, a reload): this tab keeps where the tour goes on.
   function onPageHide() {
-    if (!tour) return;
+    if (tour) keep(goesOn(sent));
+  }
+
+  // A form sent at a send step: the tour goes on at the next step. If the same page comes back, resumeAt turns that
+  // into "again". A reload without a sent form keeps the step.
+  function goesOn(wasSent) {
     const t = J();
-    // A form sent at a send step: the tour goes on at the next step. If the same page comes back, resumeAt turns that
-    // into "again". A reload without a sent form keeps the step.
-    keep({ uid: t.uid, i: leaving ?? (sent ? tour.i + 1 : tour.i), from: t.steps[tour.i].screen });
+    return { uid: t.uid, i: leaving ?? (wasSent ? tour.i + 1 : tour.i), from: t.steps[tour.i].screen };
+  }
+
+  // A single-page app shows another route with a tour on: no page goes away, so the tour goes on here at once, by the
+  // same rules as after a page load. If it does not go on here, it ends.
+  function changeRoute() {
+    const t = J();
+    const at = resumeAt(goesOn(sent || tour.sendClicked === tour.i), t, here);
+    if (!at) return finish(false, true);
+    const dir = Math.sign(at.i - tour.i);
+    Object.assign(tour, at);
+    leaving = null;
+    updateStat(t);
+    showTourStep(t, at.i, { my: ++token, dir });
+  }
+
+  // A single-page app sends with its own script and no submit event gets through: a click on the part of the send step
+  // is the only sign.
+  function onSendClick(e) {
+    if (sending() && e.composedPath().includes(stepInfo(J(), tour.i).el)) tour.sendClicked = tour.i;
   }
 
   // A submit event that no page script stopped. This listener is on window without capture, so it runs last.
@@ -395,14 +424,18 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     history.back();
   }
 
-  // The screens of the page this one was opened from (same site only).
+  // The screens of the page before this one in the history (same site only): the page that the browser goes back to.
+  // It is not always the page that the person saw last: that one can also be the next one in the history.
+  // shortcut: a browser without the Navigation API has only the referrer, and no Back after a change of route.
   function cameFrom(t) {
+    const nav = window.navigation;
+    const before = nav ? nav.entries()[nav.currentEntry?.index - 1]?.url : routed ? '' : document.referrer;
     let path = '';
     try {
-      const url = new URL(document.referrer);
+      const url = new URL(before);
       if (url.origin === location.origin) path = url.pathname;
     } catch {
-      // No referrer: the page was opened directly.
+      // No page before, or a page of a different site.
     }
     return t.steps.filter((s) => s.spec?.match === path).map((s) => s.screen);
   }
@@ -545,6 +578,12 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   function refresh() {
     if (shapeOf(J()) !== shape) renderMid(false);
     else reposition();
+
+    // The part of the step appeared, went away or was replaced: the frame and the card follow. Not while the step still
+    // waits for its tab (goTour): it is not drawn yet.
+    if (!tour || tour.drawn?.i !== tour.i) return;
+    const { state, el } = stepInfo(J(), tour.i);
+    if (state !== tour.drawn.state || el !== tour.drawn.el) showTourStep(J(), tour.i, { my: token });
   }
 
   function shapeOf(t) {
@@ -614,6 +653,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     ring.classList.toggle('away', away);
     ring.classList.toggle('dim', dim);
     ring.hidden = false;
+    follow();
     if (from) return ringMover.go({ from, duration: 420, delay });
     ringMover.go();
     if (reduced()) ring.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120 });
@@ -1014,6 +1054,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   // puts the card above the bar, without a frame.
   function showTourStep(t, i, { my, dir = 0, grow = null }) {
     const { state, el } = stepInfo(t, i);
+    tour.drawn = { i, state, el };
     const target = state === 'visible' ? el : null;
     if (target) {
       bringIntoView(target);
@@ -1204,7 +1245,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     else if (e.target.closest('.b-back')) goTour(tour.i - 1);
   });
 
-  return { update, setOn, escape, waiting, problems: () => problems };
+  return { update, setOn, escape, waiting, reposition, framed: () => framed, problems: () => problems };
 }
 
 function load(key, allowed, fallback) {

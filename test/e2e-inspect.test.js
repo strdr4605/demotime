@@ -163,7 +163,7 @@ eachStack((t) => {
     assert.ok(await t.framed('.ring', '#nav-items'));
   });
 
-  test('a layout change that no attribute shows: the frame follows the part', { todo: 'known bug 1: the frame stays at the old position until a resize' }, async () => {
+  test('a layout change that no attribute shows: the frame follows the part', async () => {
     await t.open('/items');
     await t.mode('inspect');
     await t.page.click('#add');
@@ -180,7 +180,7 @@ eachStack((t) => {
     assert.ok(await t.framed('.ring', '#add'));
   });
 
-  test('an open modal: the bar and the card are on top of it and can be used', { todo: 'known bug 4: a showModal dialog is above the bar and the cards' }, async () => {
+  test('an open modal: the bar and the card are on top of it and can be used', async () => {
     await t.open('/items/new');
     await t.page.fill('#name', 'Delta');
     await t.page.click('#save');
@@ -192,4 +192,89 @@ eachStack((t) => {
     await t.settle();
     assert.equal(await t.onTop(t.bar('.card')), 'demotime-bar');
   });
+
+  test('a second modal on the first one: the bar is on top of the last one, and goes back when they close', async () => {
+    await t.open('/items/new');
+    await t.page.fill('#name', 'Delta');
+    await t.page.click('#save');
+    await t.page.locator('#confirm[open]').waitFor();
+    await t.page.evaluate(() => {
+      const second = document.createElement('dialog');
+      second.id = 'second';
+      second.textContent = 'Second';
+      // Before #confirm in the document: the order of opening decides which one is on top.
+      document.body.prepend(second);
+      second.showModal();
+    });
+    await t.settle();
+    await assertUsable();
+
+    // The page removes the dialog that the bar is in.
+    await t.page.evaluate(() => document.querySelector('#second').remove());
+    await t.settle();
+    await assertUsable();
+
+    await t.page.evaluate(() => document.querySelector('#confirm').close());
+    await t.settle();
+    await assertUsable();
+    assert.equal(await t.page.evaluate(() => document.querySelector('demotime-bar').parentNode === document.documentElement), true);
+    assert.equal(await t.page.locator('demotime-bar').getAttribute('popover'), null);
+  });
+
+  test('a modal closes and opens again at once: the bar stays on top of it', async () => {
+    await t.open('/items/new');
+    await reopen('#confirm');
+    await assertUsable();
+
+    // The bar is already in the dialog.
+    await reopen('#confirm');
+    await assertUsable();
+    assert.equal(await t.frameRequests(), 0);
+  });
+
+  test('two modals, and one of them closes and opens again at once: the bar is on top of that one', async () => {
+    await t.open('/items/new');
+    await t.page.evaluate(() => {
+      const second = document.createElement('dialog');
+      second.id = 'second';
+      second.textContent = 'Second';
+      document.body.append(second);
+      document.querySelector('#confirm').showModal();
+      second.showModal();
+    });
+    await t.settle();
+    await assertUsable();
+
+    await reopen('#confirm');
+    await assertUsable();
+
+    await reopen('#second');
+    await assertUsable();
+
+    await reopen('#second');
+    await assertUsable();
+  });
+
+  // The page closes a dialog and opens it again as a modal, with no time between the two.
+  async function reopen(selector) {
+    await t.page.evaluate((selector) => {
+      const dialog = document.querySelector(selector);
+      dialog.close();
+      dialog.showModal();
+    }, selector);
+    await t.settle();
+  }
+
+  // The bar is on top of the page and takes clicks: the pill collapses it and opens it again.
+  async function assertUsable() {
+    assert.equal(await t.onTop(t.bar('.pill')), 'demotime-bar');
+
+    await t.bar('.pill').click();
+    await t.settle();
+    assert.equal(await t.isOpen(), false);
+
+    await t.bar('.pill').click();
+    await t.settle();
+    assert.equal(await t.isOpen(), true);
+  }
 });

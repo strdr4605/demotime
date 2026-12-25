@@ -319,13 +319,14 @@ function settle() {
 
 // A clean page: nothing remembered, the bar open, Onboarding on.
 async function fresh() {
-  await page.goto(`${base}/tour`);
-  // sessionStorage also: a guided tour left on by the test before would go on after the reload.
+  // The page of the test before keeps its guided tour when it goes away. Thus clear the storage on a URL that has no
+  // bar: that page is gone, and nothing can keep the tour again.
+  await page.goto(`${base}/__demotime/config.json`);
   await page.evaluate(() => {
     localStorage.clear();
     sessionStorage.clear();
   });
-  await page.reload();
+  await page.goto(`${base}/tour`);
   await openBar();
   await bar('[data-mode="onboarding"]').click();
   await settle();

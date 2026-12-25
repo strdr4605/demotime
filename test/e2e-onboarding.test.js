@@ -154,7 +154,7 @@ eachStack((t) => {
     assert.equal(await t.bar('.b-next').isDisabled(), false);
   });
 
-  test('Guided: the part of the step goes off screen: the frame goes and the card tells it', { todo: 'known bug 3: the step is not drawn again when its part appears or disappears' }, async () => {
+  test('Guided: the part of the step goes off screen: the frame goes and the card tells it', async () => {
     await startOnboarding('guided');
     await t.bar('.start').click();
     await t.settle();
@@ -168,8 +168,78 @@ eachStack((t) => {
     assert.equal(await t.text('.tcard .where'), NOT_ON_SCREEN);
   });
 
+  test('Guided: the frame follows a move that no event tells, and stops when the tour ends', async () => {
+    await startOnboarding('guided', 'add-item');
+    await t.bar('.start').click();
+    await t.settle();
+    assert.ok(await t.framed('.ring.frame', '#add'));
+
+    await t.addRule('#main { padding-top: 90px }');
+    await t.settle();
+    assert.ok(await t.framed('.ring.frame', '#add'));
+
+    await t.bar('.end').click();
+    await t.settle();
+    assert.equal(await t.frameRequests(), 0);
+  });
+
+  test('Guided: a style rule hides the part of the step: the frame goes and the card tells it', async () => {
+    await startOnboarding('guided', 'add-item');
+    await t.bar('.start').click();
+    await t.settle();
+
+    await t.addRule('#add { display: none }');
+    await t.settle();
+    assert.equal(await t.bar('.ring.frame').isVisible(), false);
+    assert.equal(await t.text('.tcard .where'), NOT_ON_SCREEN);
+  });
+
+  test('Guided, tour add-item: Back goes to the page from which the tour opened the form', async () => {
+    await startOnboarding('guided', 'add-item');
+    await t.bar('.start').click();
+    await t.settle();
+    await t.bar('.b-next').click();
+    await t.page.waitForURL('**/items/new');
+    await t.ready();
+    await t.settle();
+    assert.equal(await t.text('.tstat'), 'Step 2 of 5');
+
+    await t.bar('.b-back').click();
+    await t.page.waitForURL('**/items');
+    await t.ready();
+    await t.settle();
+    assert.equal(await t.text('.tstat'), 'Step 1 of 5');
+    assert.ok(await t.framed('.ring.frame', '#add'));
+  });
+
+  test('Guided, tour add-item: Back is disabled when the list is not the page before in the history', async () => {
+    await t.open('/items/new');
+    await t.page.click('#nav-items');
+    await t.page.locator('#items').waitFor();
+    await t.ready();
+    await t.settle();
+    await t.page.goBack();
+    await t.page.locator('#name').waitFor();
+    await t.ready();
+    await t.settle();
+
+    await t.mode('onboarding');
+    await t.bar('[data-type="guided"]').click();
+    await t.settle();
+    await t.bar('.start').click();
+    await t.settle();
+    assert.equal(await t.text('.tstat'), 'Step 2 of 5');
+    assert.equal(await t.bar('.b-back').isDisabled(), true);
+
+    // The arrow key does the same as Back.
+    await t.page.keyboard.press('ArrowLeft');
+    await t.settle();
+    assert.equal(t.page.url(), `${t.base}/items/new`);
+    assert.equal(await t.text('.tstat'), 'Step 2 of 5');
+  });
+
   if (t.stack === 'react') {
-    test('Guided, tour add-item: Next on step 1 opens the form and shows step 2', { todo: 'known bug 5: a change of route without a page load leaves the tour at step 1' }, async () => {
+    test('Guided, tour add-item: Next on step 1 opens the form and shows step 2', async () => {
       await startOnboarding('guided', 'add-item');
       await t.bar('.start').click();
       await t.settle();
@@ -179,6 +249,54 @@ eachStack((t) => {
       await t.settle();
       assert.equal(await t.text('.tstat'), 'Step 2 of 5');
       assert.ok(await t.framed('.ring.frame', '#name'));
+    });
+
+    test('Guided, tour add-item: the tour goes on through each change of route up to Done', async () => {
+      await startOnboarding('guided', 'add-item');
+      await t.bar('.start').click();
+      await t.settle();
+      await t.bar('.b-next').click();
+      await t.page.waitForURL('**/items/new');
+      await t.settle();
+
+      await t.page.fill('#name', 'Delta');
+      await t.bar('.b-next').click();
+      await t.settle();
+      await t.bar('.b-next').click();
+      await t.settle();
+      assert.equal(await t.text('.tstat'), 'Step 4 of 5');
+      assert.equal(await t.text('.tcard .where'), NOT_ON_SCREEN);
+
+      // Save opens the modal: the part of step 4 appears, and the step frames it.
+      await t.page.click('#save');
+      await t.settle();
+      assert.ok(await t.framed('.ring.frame', '#confirm-ok'));
+
+      await t.page.click('#confirm-ok');
+      await t.page.waitForURL('**/items');
+      await t.settle();
+      assert.equal(await t.text('.tstat'), 'Step 5 of 5');
+      assert.ok(await t.framed('.ring.frame', '#items'));
+
+      await t.bar('.b-next').click();
+      await t.settle();
+      await assertNoTour('Start tour 5 steps');
+    });
+
+    test('Guided, tour add-item: Back of the browser to a page that is not the next one ends the tour', async () => {
+      await startOnboarding('guided', 'add-item');
+      await t.bar('.start').click();
+      await t.settle();
+      await t.bar('.b-next').click();
+      await t.page.waitForURL('**/items/new');
+      await t.settle();
+      assert.equal(await t.text('.tstat'), 'Step 2 of 5');
+
+      await t.page.goBack();
+      await t.page.locator('#items').waitFor();
+      await t.settle();
+      // The bar offers the first tour of this page again.
+      await assertNoTour('Start tour 3 steps');
     });
   }
 

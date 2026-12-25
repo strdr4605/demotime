@@ -108,8 +108,14 @@ function helpers(stack) {
     // The mode that is on, or null.
     modeOn: () => t.all('[data-mode][aria-checked="true"]').evaluateAll((on) => on[0]?.dataset.mode ?? null),
 
-    // The specs load after the page: wait for the counts.
-    counts: () => t.bar('.summary:has(.stat)').textContent().then(squash),
+    // The specs load after the page: wait for the counts. The bar reads a changed page in the next frame, before the
+    // browser paints it: wait for that frame, or the counts can be those of the page that nobody sees any more.
+    async counts() {
+      await t.bar('.summary:has(.stat)').waitFor();
+      await t.page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+
+      return squash(await t.bar('.summary').textContent());
+    },
 
     // True when the frame `ring` of the bar sits 4 px around the part of the page.
     async framed(ring, part) {
@@ -117,6 +123,29 @@ function helpers(stack) {
 
       return Boolean(a && b) && near(a.x, b.x - 4) && near(a.y, b.y - 4) && near(a.width, b.width + 8) && near(a.height, b.height + 8);
     },
+
+    // The page changes its style with a rule only: no element changes, and no event tells it.
+    addRule: (rule) =>
+      t.page.evaluate((rule) => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(rule);
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      }, rule),
+
+    // How many times a script asks for an animation frame in 500 ms. 0: nothing works in each frame.
+    frameRequests: () =>
+      t.page.evaluate(async () => {
+        const real = window.requestAnimationFrame;
+        let count = 0;
+        window.requestAnimationFrame = (fn) => {
+          count += 1;
+          return real(fn);
+        };
+        await new Promise((done) => setTimeout(done, 500));
+        window.requestAnimationFrame = real;
+
+        return count;
+      }),
 
     // Which of the three states of /items the page shows: the list, the empty note, the error note.
     shown: () => Promise.all(['#items', '#empty', '#error'].map((part) => t.page.isVisible(part))),

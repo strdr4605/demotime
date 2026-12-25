@@ -97,11 +97,13 @@ function start() {
   // The states of the current path, and what is wrong in their spec files.
   let stateList = [];
   let stateProblems = [];
+  // The open modal dialogs of the page, in the order in which they were opened.
+  let modals = [];
 
   const { host, bar, pill, modes, inspectButton, onboardingButton, statesButton, simTag, summary, unresolved, slot, statesSlot, card, ring, boxes } = mount();
   const modeButtons = { inspect: inspectButton, onboarding: onboardingButton, states: statesButton };
-  const onboarding = createOnboarding({ bar, slot, modeButton: onboardingButton, setGuard, icon, esc, roleChip, isDemo: () => demo });
-  const states = createStates({ bar, slot: statesSlot, tag: simTag, setGuard, otherMode: () => mode === 'onboarding', icon, esc });
+  const onboarding = createOnboarding({ bar, slot, modeButton: onboardingButton, setGuard, icon, esc, roleChip, isDemo: () => demo, follow });
+  const states = createStates({ bar, slot: statesSlot, tag: simTag, setGuard, otherMode: () => mode === 'onboarding', follow, icon, esc });
 
   const pageHandlers = {
     // Not pointerover: a scroll also sends it, when the page moves under a still mouse.
@@ -127,6 +129,8 @@ function start() {
   modes.addEventListener('keydown', onModesKey);
   window.addEventListener('keydown', onEscape);
   card.addEventListener('click', onCardClick);
+  // In a modal dialog of the page (see liftBar), the dialog must not take a press on the bar as its own.
+  for (const type of PRESS_EVENTS) host.addEventListener(type, (e) => modals.length && e.stopPropagation());
   restoreOpen();
 
   loadSpecs()
@@ -178,6 +182,7 @@ function start() {
     }
     if (!on) closeCard();
     draw();
+    if (on) follow();
   }
 
   // One mode at a time: Inspect, Onboarding, or none.
@@ -478,22 +483,53 @@ function start() {
   }
 
   function watch() {
+    liftBar();
     recheck();
     let queued = false;
-    // Tab switches, modals and Ajax updates change classes, styles or nodes. One recheck per frame is enough.
-    new MutationObserver(() => {
+    // One recheck per frame is enough.
+    const queueRecheck = () => {
       if (queued) return;
       queued = true;
       requestAnimationFrame(() => {
         queued = false;
         recheck();
       });
+    };
+    // Tab switches, modals and Ajax updates change classes, styles or nodes.
+    new MutationObserver((records) => {
+      liftBar(records);
+      queueRecheck();
     }).observe(document.documentElement, {
       subtree: true,
       childList: true,
       attributes: true,
       attributeFilter: ['class', 'style', 'hidden', 'open'],
     });
+    // A single-page app can change the path after its last change of the page.
+    // shortcut: a browser without the Navigation API sees such a path only at the next change of the page.
+    window.navigation?.addEventListener('currententrychange', queueRecheck);
+  }
+
+  // A modal dialog is above all z-indexes, and the page outside it does not react. Thus the bar moves into the dialog
+  // on top, as a popover: the size, the overflow and the transform of the dialog do not change it. When the dialog
+  // closes or goes away, the bar moves back.
+  // A dialog can close and open again before the observer runs. It is then above all others, also above a bar that is
+  // already in it. Only its changes of "open" (`records`) tell this.
+  // shortcut: does not see a dialog in a shadow root of the page.
+  function liftBar(records = []) {
+    const open = [...document.querySelectorAll('dialog:modal')];
+    const changed = records.filter((r) => r.attributeName === 'open').map((r) => r.target);
+    const known = modals.filter((d) => open.includes(d) && !changed.includes(d));
+    const opened = open.filter((d) => !known.includes(d)).sort((a, b) => changed.lastIndexOf(a) - changed.lastIndexOf(b));
+    modals = [...known, ...opened];
+    const home = modals.at(-1) ?? document.documentElement;
+    if (host.parentNode === home && !opened.includes(home)) return;
+
+    // Also when the bar is already there: this closes the popover, and it opens again on top.
+    home.append(host);
+    if (!modals.length) return host.removeAttribute('popover');
+    host.setAttribute('popover', 'manual');
+    host.showPopover();
   }
 
   function recheck() {
@@ -683,6 +719,27 @@ function start() {
       drawQueued = false;
       draw();
     });
+  }
+
+  // While Inspect is on, or a tour or a state shows its frame: the frames follow each part that moves. A style rule, a
+  // font or an image can move a part, and no event tells it. Thus the positions are compared in each frame, and drawn
+  // only after a change. Onboarding and States start it when they show a frame; it stops when no frame is left.
+  let following = 0;
+  function follow(before = '') {
+    cancelAnimationFrame(following);
+    const framed = onboarding.framed() ?? states.framed();
+    if (!inspect && !framed) return;
+    const parts = inspect ? entries.flatMap((e) => e.el ?? []) : [framed];
+    const now = parts.map((el) => Object.values(el.getBoundingClientRect().toJSON()).join()).join(' ');
+    if (before && now !== before) {
+      if (entries.some((e) => parts.includes(e.el) && isVisible(e.el) !== (e.status === 'visible'))) recheck();
+      else {
+        draw();
+        onboarding.reposition();
+        states.reposition();
+      }
+    }
+    following = requestAnimationFrame(() => follow(now));
   }
 
   // Outlines live in the shadow root as fixed boxes, so the page DOM and styles stay unchanged.
