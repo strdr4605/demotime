@@ -16,15 +16,14 @@
 
 User wants to focus on latest additions: filter annotations and flows/features by release version or date.
 
-Proposed (to confirm):
-- Optional fields in spec: `since` (ISO date) or `release` (string id) on a tour and/or annotation/screen; add to schema and `check` (format + release id must exist in config).
-- `config.json` adds optional `releases`: `[{ "id": "0.4.0", "date": "2026-12-25" }]` so the bar can order and label them.
-- Bar filter: segmented dropdown `All | New (unseen) | Since <release> | Since <date>`; combines with Archive (archive list can still be filtered).
-- `check` lint: `release` not in config = warn; missing `since`/`release` allowed (old specs unaffected).
-- Deterministic fallback without metadata: "New since last visit" uses the seen history timestamps, needs no spec edit.
-
-## Open
-
-- Field names/level: `release` vs `since` at screen, tour, annotation.
-- Source of truth: explicit spec fields (portable) vs git tags/commit dates (automatic per app, but jj and untagged repos differ).
-- Default filter state for a returning user: New only or All with badges.
+Decided (VF1-VF12, answers by user 25 December 2026; design in [2026-12-25-version-filter.md](../research/2026-12-25-version-filter.md)):
+- Filter model revised by the user (25 December 2026): no `releases` list; use the commit / commit date instead (VF8, VF9). Raw commit hashes stay in the spec so the user can point an engineer to the commit that changed the flow.
+- Fields: `since` (ISO date) for the filter, plus optional `commit` hash (raw, no release id) tying a tour/annotation to the commit; `changed` same shape for later behavior changes (VF1, VF2). VF9: keep raw hashes, no semantic release labels.
+- Levels: screen (default for its items), tour, annotation; nearest wins (VF3).
+- No `config.releases` list in v1; a release/version list can be added later if needed.
+- Bar filter: one "Since" control: All / date (from commit date / `since`). No "New (unseen)" in the menu v1 (VF4 no); Archive covers seen. Default All with badges for a returning user (VF5).
+- Badges: "New", "Changed" with date/commit short hash; no "New since last visit" fallback (VF6 yes; "First seen here" deferred, VF7 ok to skip for initial version).
+- `check`: format errors on `since`/`commit`; missing metadata OK.
+- Finished tour that matches filter: stays in Archive with filtered count (VF10); old tour with one new step matches, below new tours (VF11).
+- VF12: "no new browser features" limit dropped by the user (25 December 2026): browser features for Archive and filter are allowed.
+- No automatic open tracking now: only Done is stored (VF7).
