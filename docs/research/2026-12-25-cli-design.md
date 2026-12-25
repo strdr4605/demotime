@@ -1,3 +1,4 @@
+> Note: sections 5 and 6 use the old trial budget (7-hour engine cap, 8 January 2027 kill date). Superseded by decision 005 (framework first); kept as record.
 # DemoTime: CLI design
 
 - Date: 25 December 2026

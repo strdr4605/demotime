@@ -9,14 +9,13 @@ Build the framework surface first: CLI `serve`/`check`/`init`, rules module + sc
 
 ## Audience answers that drove this
 
-| # | Question | Answer |
-|---|---|---|
-| D1 | Audience | Visible to all viewers: presenters, engineers, PMs, stakeholders. No private presenter notes, no leak gate. |
-| D2 | Work app and 4 flows | None now. Repeat the trial when a real project adopts DemoTime. |
-| D3 | Alpha user | The engineer who built the feature. |
-| D4 | Reviewer and question writer | Deferred with the trial. |
-| D5 | Demo dates | None. |
-| D6 | Notes location | `.demotime/` in the project repo. |
+| Question | Answer |
+|---|---|
+| Audience | Visible to all viewers: presenters, engineers, PMs, stakeholders. No private presenter notes, no leak gate. |
+| Alpha user | The engineer who built the feature. |
+| Notes location | `.demotime/` in the project repo. |
+
+No work app, no reviewer, no question writer, no demo dates. Repeat the trial when a real project adopts DemoTime.
 
 ## Consequence
 

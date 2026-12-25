@@ -9,7 +9,8 @@
 - npm package: `@strdr4605/demotime` (scoped, free, scope owned by user).
 - CLI bin: `demotime` (no collision on npm, PyPI, crates.io, Homebrew).
 - Display name: DemoTime, working name.
-- Publish: `--access public`, `private: true` until month 3 clearance.
+- Publish: `--access public`, public package. No `private` flag (changed 25 December 2026 by the user: make it public now).
+- Version `0.1.0` for the first publish; package fields in `../demotime-cli` workspace.
 
 ## Reason
 

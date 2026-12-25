@@ -1,12 +1,13 @@
 # DemoTime: goal
 
+- Sentence: DemoTime shows short notes on top of your running web app, so anyone can see what each button does and who can use it, without reading the code or asking the developer.
 - Date: 25 December 2026
 - Status: working product, not yet validated in a real project (see [research/2026-12-25-state-rating.md](research/2026-12-25-state-rating.md))
 - Frame: framework first (see [decisions/005-framework-first.md](decisions/005-framework-first.md))
 
 ## Problem
 
-A web app team ships features faster than people can learn them. The knowledge sits in code, tests, specs and agent chats. A presenter or a stakeholder who wants to check a feature in a running app must read code, or ask the person who built it.
+A team builds features faster than other people can learn them. The knowledge sits in code, tests, specs and agent chats. A presenter or a stakeholder who wants to check a feature in a running app must read code, or ask the person who built it.
 
 Question the product answers: **can a repo-owned notes layer let a presenter and a stakeholder understand any feature in the running app, with proof, without waiting for the author?**
 
@@ -21,7 +22,7 @@ Out of scope: end users of the app, designer collaboration, production use. Demo
 
 ## Product idea
 
-A contextual documentation layer over a running web app.
+DemoTime shows short notes on top of your running web app, so anyone can see what each button does and who can use it, without reading the code or asking the developer.
 
 - Agents write and maintain the notes in the repo, next to the code, like E2E specs.
 - The app is the canvas; the repo is the source of truth.
@@ -40,18 +41,17 @@ Local reverse proxy (Node >= 22.1, no runtime deps) injects a shadow-DOM bar int
 1. A project adds DemoTime in under 30 minutes: `init`, `check`, `serve`.
 2. `check` fails on a broken spec before the browser opens, with `file:line:column`.
 3. Any viewer (presenter, engineer, PM, stakeholder) can read what an element does and who may use it.
-4. A code change that makes a note wrong is caught by `check` (evidence drift).
-5. No confident wrong answer from a reviewed note in a live demo.
+4. A code change that makes a note wrong is caught by `check` (evidence drift, month 2).
+5. (After first adopting project) No confident wrong answer from a reviewed note in a live demo.
 
-The 28 November 2026 council gates (see [research/demotime-council.md](research/demotime-council.md)) stay valid for a future live demo, but no demo date is set now.
+The 28 November 2026 council gates (see [research/demotime-council.md](research/demotime-council.md)) stay valid for a future live demo, but no demo date is set now. These gates apply after the first adopting project.
 
 ## Decisions resolved
 
-| # | Decision | Answer |
-|---|---|---|
-| D1 | Audience | Visible to all viewers: presenters, engineers, PMs, stakeholders. No private presenter notes. |
-| D2 | Work app and 4 flows | None. Framework first; trial repeats when a real project adopts it. |
-| D3 | Alpha user | The engineer who built the feature. |
-| D4 | Reviewer and question writer | Deferred with the trial. |
-| D5 | Demo dates | None. |
-| D6 | Notes location | `.demotime/` in the project repo. |
+| Decision | Answer |
+|---|---|
+| Audience | Visible to all viewers: presenters, engineers, PMs, stakeholders. No private presenter notes. |
+| Alpha user | The engineer who built the feature. |
+| Notes location | `.demotime/` in the project repo. |
+
+No work app, no reviewer, no question writer and no demo dates for now. Repeat the trial when a real project adopts DemoTime.

@@ -1,8 +1,6 @@
 # DemoTime
 
-DemoTime is a local proxy. It sends all requests to a web app and adds a dev bar to each HTML page.
-The bar shows annotations on page elements: what the element does, what it opens, and who can use it.
-The annotations come from the JSON files in `.demotime/screens/` of the app.
+DemoTime shows short notes on top of your running web app, so anyone can see what each button does and who can use it, without reading the code or asking the developer.
 
 DemoTime does not depend on the stack of the app. It has no runtime dependencies.
 
@@ -75,6 +73,10 @@ The proxy also removes the `Content-Security-Policy` header and the `Secure` fla
 - Use `--demo` only for an app that holds fictional data.
 
 ## Start
+
+DemoTime is a local proxy. It sends all requests to a web app and adds a dev bar to each HTML page.
+The bar shows annotations on page elements: what the element does, what it opens, and who can use it.
+The annotations come from the JSON files in `.demotime/screens/` of the app.
 
 You need Node.js 22.1 or newer.
 

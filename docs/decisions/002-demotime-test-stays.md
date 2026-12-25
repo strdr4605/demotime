@@ -9,8 +9,8 @@ The CLI keeps a `demotime test` command: headless Chrome loads each screen of th
 
 ## Reason
 
-`demotime check` is static only (JSON, shapes, tours, states, evidence files). Only `test` proves that a selector matches exactly one visible element on the real page.
+`demotime check` is static only (JSON, shapes, tours, states, evidence files). Only `test` proves that a selector matches exactly one visible element on the real page. A hidden element is `info`; all elements of a screen hidden is `error` (decision 007).
 
 ## Schedule
 
-Month 2 of the long plan, about 9 hours. Not in the 20-hour short plan; the trial checks the bar's unresolved count by eye.
+Month 2 of the long plan. Not in the short plan. No hour estimates (user, 25 December 2026). Until then, the bar shows the unresolved count.

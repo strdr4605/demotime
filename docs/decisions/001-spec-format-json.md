@@ -15,4 +15,4 @@ Spec and config files stay JSON (`.demotime/screens/*.json`, `.demotime/config.j
 
 ## Revisit
 
-At spec v1 freeze (month 2 to 3), if the human reviewer complains about reading raw files. The named alternative is Markdown with front matter, not YAML. See `docs/research/` YAML report (2026-12-25).
+At spec v1 freeze (month 3), if the human reviewer complains about reading raw files. The named alternative is Markdown with front matter, not YAML. See [2026-12-25-yaml-research.md](../research/2026-12-25-yaml-research.md).
