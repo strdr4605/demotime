@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { readdir, readFile, realpath } from 'node:fs/promises';
+import { access, readdir, readFile, realpath } from 'node:fs/promises';
 import { checkRoutes, checkScreen, locate, pagesOf } from '../spec/rules.js';
 import { findSpecs, isFolder, readConfig, readOptional } from './config.js';
 import { CliError, EXIT } from './errors.js';
@@ -22,10 +22,11 @@ export const usage = `usage: demotime check [screen...] [--specs <dir>] [--root 
   --root <dir>     The checkout of the app. Evidence paths are relative to it.
                    Default: "root" of config.json, else the parent of the specs folder.
   --json           Write one JSON document to stdout.
-  --strict         A warning also gives exit code 1.
+  --strict         A warning also gives exit code 1. The status "needs-confirmation" is not a warning.
 
 Exit code 0: proved, no errors. 1: not proved, one or more errors (with --strict, also warnings).
 2: wrong use. 3: no verdict, the check cannot run.
+No screen files: a warning.
 `;
 
 export const options = {
@@ -62,8 +63,8 @@ export async function run(flags, names, io) {
   const screens = await loadScreens(specs);
   const chosen = chooseScreens(screens, names, io.cwd);
 
-  const found = [...(await checkSchemaCopy(specs)), ...(await checkScreens(chosen, screens, root))];
-  const problems = found.map((problem) => ({ ...problem, file: path.relative(io.cwd, problem.file) }));
+  const found = [...(await checkSchemaCopy(specs)), ...checkCount(screens, specs), ...(await checkScreens(chosen, screens, root))];
+  const problems = found.map((problem) => ({ ...problem, file: path.relative(io.cwd, problem.file) || '.' }));
   const summary = summarize(chosen, problems);
   const ok = summary.errors === 0 && !(flags.strict && summary.warnings > 0);
 
@@ -80,12 +81,22 @@ export async function run(flags, names, io) {
 /** @returns {Promise<Screen[]>} */
 async function loadScreens(specs) {
   const folder = path.join(specs, 'screens');
-  if (!(await isFolder(folder))) throw new CliError(`no screens folder found: ${folder}`, EXIT.WRONG_USE);
+
+  if (!(await isFolder(folder))) {
+    // Git does not keep an empty folder. Thus a clone of a project with 0 screens has config.json, but no screens/.
+    if ((await exists(path.join(specs, 'config.json'))) && !(await exists(folder))) return [];
+
+    throw new CliError(`no screens folder found: ${folder}`, EXIT.WRONG_USE);
+  }
 
   const entries = await readdir(folder, { withFileTypes: true });
   const files = entries.filter((entry) => entry.name.endsWith('.json') && !entry.isDirectory()).map((entry) => entry.name);
 
   return Promise.all(files.sort().map((file) => loadScreen(path.join(folder, file))));
+}
+
+async function exists(file) {
+  return access(file).then(() => true, () => false);
 }
 
 async function loadScreen(file) {
@@ -240,6 +251,14 @@ function readProblem(err) {
   if (err.code === 'ERR_INVALID_ARG_VALUE') return 'The path has a character that is not permitted';
 
   return `Cannot read the file (${err.code})`;
+}
+
+// Without screen files there is nothing to prove. An agent that wrote no notes must not get a clean result.
+function checkCount(screens, specs) {
+  if (screens.length > 0) return [];
+
+  const message = 'There are no screen files, so nothing was checked. Write a screen file: screens/<name>.json.';
+  return [{ rule: 'screens/empty', severity: 'warn', file: path.join(specs, 'screens'), screen: null, path: '', line: 1, column: 1, message }];
 }
 
 // The project has a copy of the schema for its editors. An old copy shows wrong errors in the editor.

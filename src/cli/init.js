@@ -70,7 +70,7 @@ export async function run(flags, _names, io) {
   io.stdout.write(`${done.join('\n')}
 
 Next:
-  npm i -D -E @strdr4605/demotime
+  npm i -D -E @strdr4605/demotime@latest
   npx demotime${specsFlag}
   npx demotime check${specsFlag}
 `);

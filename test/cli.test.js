@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, chmod, constants, cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, constants, cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { main } from '../src/cli/main.js';
@@ -14,6 +14,7 @@ import { listen } from './fixture-server.js';
 const BIN = fileURLToPath(new URL('../src/cli.js', import.meta.url));
 const SCHEMA = new URL('../schema/screen.schema.json', import.meta.url);
 const PACKAGE = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+const SKILL = await readFile(new URL('../skills/demotime/SKILL.md', import.meta.url), 'utf8');
 const TAG = '<script type="module" src="/__demotime/bar.js"></script>';
 
 const GOOD = {
@@ -57,10 +58,10 @@ test('--help shows the commands, and each command has its own help', async () =>
   for (const flag of ['--help', '-h']) {
     const { code, stdout, stderr } = await cli([flag]);
     assert.deepEqual([code, stderr], [0, '']);
-    for (const word of ['serve', 'check', 'init', '--target', '--port', '--specs', '--demo']) assert.ok(stdout.includes(word), word);
+    for (const word of ['serve', 'check', 'init', 'skill', '--skill', '--target', '--port', '--specs', '--demo']) assert.ok(stdout.includes(word), word);
   }
 
-  for (const name of ['serve', 'check', 'init']) {
+  for (const name of ['serve', 'check', 'init', 'skill']) {
     const { code, stdout } = await cli([name, '--help']);
     assert.equal(code, 0);
     assert.ok(stdout.startsWith('usage: demotime') && stdout.includes(name), name);
@@ -493,6 +494,108 @@ test('an old copy of the schema gives a warning only; a copy with other spaces g
   assert.match(stdout, / 0 errors, 1 warning\n$/);
 });
 
+test('check with 0 screens: a warning, and exit code 1 only with --strict', async () => {
+  const project = await makeProject({});
+
+  const { code, stdout, stderr } = await cli(['check'], project);
+  assert.deepEqual([code, stderr], [0, '']);
+  assert.match(stdout, /^\.demotime\/screens:1:1 {2}warn {3}screens\/empty .*nothing was checked/);
+  assert.match(stdout, /\n0 screens, .* 0 errors, 1 warning\n$/);
+
+  const json = JSON.parse((await cli(['check', '--json'], project)).stdout);
+  assert.deepEqual([json.ok, json.summary.screens, json.problems.map((p) => p.rule)], [true, 0, ['screens/empty']]);
+
+  const strict = await cli(['check', '--strict', '--json'], project);
+  assert.deepEqual([strict.code, JSON.parse(strict.stdout).ok], [1, false]);
+});
+
+test('check without the folder screens/: the same warning when config.json exists, else exit code 2', async () => {
+  const project = await makeProject({}, { config: { version: 1 } });
+  const screens = path.join(project, '.demotime', 'screens');
+  await rm(screens, { recursive: true });
+
+  const { code, stdout, stderr } = await cli(['check'], project);
+  assert.deepEqual([code, stderr], [0, '']);
+  assert.match(stdout, /^\.demotime\/screens:1:1 {2}warn {3}screens\/empty .*nothing was checked/);
+  assert.equal((await cli(['check', '--strict'], project)).code, 1);
+
+  await writeFile(screens, 'a file, not a folder');
+  assert.equal((await cli(['check'], project)).code, 2);
+
+  await rm(screens);
+  await rm(path.join(project, '.demotime', 'config.json'));
+  const noConfig = await cli(['check'], project);
+  assert.equal(noConfig.code, 2);
+  assert.match(noConfig.stderr, /no screens folder found/);
+});
+
+test('check --strict: the status needs-confirmation is not a problem', async () => {
+  const status = 'needs-confirmation';
+  const spec = {
+    ...GOOD,
+    annotations: { add: { selector: '#add', does: 'Adds an item.', permission: { rule: 'Not known.', status }, status } },
+    tours: [{ id: 'add-item', title: 'Add an item', status, steps: [{ key: 'add', short: 'Add', title: 'Click Add' }] }],
+  };
+
+  assert.deepEqual(await cli(['check', '--strict'], await makeProject({ items: spec })), {
+    code: 0,
+    stdout: '1 screen, 1 annotation (0 verified, 1 needs-confirmation), 0 errors, 0 warnings\n',
+    stderr: '',
+  });
+});
+
+// skill
+
+test('skill and --skill print the file of the package, from any folder, and write no files', async () => {
+  const cwd = await tempFolder();
+
+  for (const flag of ['skill', '--skill']) assert.deepEqual(await bin([flag], cwd), { code: 0, stdout: SKILL, stderr: '' }, flag);
+  assert.deepEqual(await readdir(cwd), []);
+});
+
+test('--skill is not a flag of a command, and skill takes no names', async () => {
+  for (const argv of [['check', '--skill'], ['serve', '--skill'], ['skill', 'more']]) assert.equal((await cli(argv)).code, 2, argv.join(' '));
+});
+
+test('the skill file has a correct frontmatter, fewer than 200 lines, and is in the package', () => {
+  const [, frontmatter] = SKILL.match(/^---\n([^]*?)\n---\n/);
+  const description = frontmatter.match(/^description: (.+)$/m)[1];
+
+  assert.match(frontmatter, /^name: demotime$/m);
+  assert.ok(description.length <= 1024, 'the limit of the Agent Skills specification');
+  assert.ok(!description.includes(': '), 'YAML: an unquoted value cannot have ": "');
+  assert.ok(SKILL.trimEnd().split('\n').length < 200);
+  assert.ok(PACKAGE.files.includes('skills/'));
+});
+
+test('the skill file names only commands, flags and rules that exist', async () => {
+  const [help, checkHelp, initHelp] = await Promise.all([['--help'], ['check', '--help'], ['init', '--help']].map(async (argv) => (await cli(argv)).stdout));
+  const known = help + checkHelp + initHelp;
+  const sources = await Promise.all(['spec/rules.js', 'cli/check.js'].map((file) => readFile(new URL(`../src/${file}`, import.meta.url), 'utf8')));
+
+  const calls = [...SKILL.matchAll(/`demotime (.+?)`/g)].map((match) => match[1]).filter((call) => !call.startsWith('<'));
+  assert.ok(calls.length > 5);
+  for (const call of calls) {
+    for (const flag of call.match(/--[a-z]+/g) ?? []) assert.ok(known.includes(flag), call);
+    if (!call.startsWith('-')) assert.ok(['serve', 'check', 'init', 'skill'].includes(call.split(' ')[0]), call);
+  }
+
+  const rules = [...SKILL.matchAll(/^\| `([a-z]+\/[a-z-]+)`/gm)].map((match) => match[1]);
+  assert.ok(rules.length > 10);
+  for (const rule of rules) assert.ok(sources.some((text) => text.includes(`'${rule}'`)), rule);
+});
+
+test('the sample screen of the skill file passes check --strict', async () => {
+  const cwd = await tempFolder();
+  const [, sample] = SKILL.match(/```json\n([^]*?)```/);
+  await mkdir(path.join(cwd, '.demotime', 'screens'), { recursive: true });
+  await writeFile(path.join(cwd, 'index.html'), 'line\n'.repeat(20));
+  await writeFile(path.join(cwd, '.demotime', 'screens', 'home.json'), sample);
+
+  const { code, stdout } = await cli(['check', '--strict'], cwd);
+  assert.equal(code, 0, stdout);
+});
+
 // init
 
 test('init, then check: 0 problems and the 2 scripts', async () => {
@@ -501,7 +604,7 @@ test('init, then check: 0 problems and the 2 scripts', async () => {
 
   const { code, stdout } = await cli(['init', '--target', 'http://localhost:8080'], cwd);
   assert.equal(code, 0);
-  for (const command of ['npm i -D -E @strdr4605/demotime', 'npx demotime', 'npx demotime check']) assert.ok(stdout.includes(`  ${command}\n`), command);
+  for (const command of ['npm i -D -E @strdr4605/demotime@latest', 'npx demotime', 'npx demotime check']) assert.ok(stdout.includes(`  ${command}\n`), command);
 
   assert.deepEqual(await readJson(cwd, '.demotime/config.json'), { version: 1, target: 'http://localhost:8080', port: 4400 });
   assert.equal((await readJson(cwd, '.demotime/screens/home.json')).$schema, '../screen.schema.json');

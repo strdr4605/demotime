@@ -44,7 +44,7 @@
       "examples": ["/orders/1042", "/items?state=empty"]
     },
     "skip": {
-      "description": "The reason why \"demotime test\" must not open this screen. Default: not skipped. \"demotime check\" gives a warning, so a skip does not stay for ever.",
+      "description": "The reason why \"demotime test\" must not open this screen. Default: not skipped. \"demotime test\" is planned and does not exist yet. \"demotime check\" gives no warning for a skip.",
       "type": "string",
       "pattern": "\\S",
       "patternErrorMessage": "The text must not be empty.",
@@ -108,7 +108,7 @@
       "const": true
     },
     "status": {
-      "description": "\"verified\": a person checked the statement against the evidence. \"needs-confirmation\" (the default): a draft. Never write \"verified\" for a statement that no person checked.",
+      "description": "\"verified\": the evidence cites the current lines that prove the statement. \"needs-confirmation\" (the default): a draft, or a fact that is not known. An agent can set each value: no person signs. A tour has no evidence: see the status of the tour.",
       "enum": ["verified", "needs-confirmation"],
       "default": "needs-confirmation"
     },
@@ -170,7 +170,7 @@
           "$ref": "#/$defs/status"
         },
         "skip": {
-          "description": "The reason why \"demotime test\" must not look for this part, for example a part that is in the DOM only while a dialog is open. \"demotime check\" gives a warning.",
+          "description": "The reason why \"demotime test\" must not look for this part, for example a part that is in the DOM only while a dialog is open. \"demotime test\" is planned and does not exist yet. \"demotime check\" gives no warning for a skip.",
           "type": "string",
           "pattern": "\\S",
         "patternErrorMessage": "The text must not be empty."
