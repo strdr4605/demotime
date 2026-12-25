@@ -198,6 +198,33 @@ test('without the other files, a step on another page is reported', () => {
   ]);
 });
 
+test('files of one page: a step to a sibling file needs no "go", and "go" to it is the problem', () => {
+  const screens = new Map([
+    ['demo-list', { screen: 'demo-list', match: '/demo', annotations: { shelf: { does: 'Picks the shelf.' } } }],
+    ['two', { ...PAGE_TWO, match: '/two' }],
+  ]);
+  const tour = (steps) => ({ ...crossing(steps), match: '/demo' });
+  const inSibling = step('shelf', { screen: 'demo-list' });
+  assert.deepEqual(messages(checkTours(tour([step('field'), inSibling, step('next')]), screens)), []);
+  assert.deepEqual(messages(checkTours(tour([step('field', { go: 'link' }), inSibling]), screens)), [
+    'send: step 1: "go" needs the next step on another page',
+  ]);
+  assert.deepEqual(messages(checkTours(tour([step('field'), inSibling, step('review', { screen: 'two' })]), screens)), [
+    'send: step 2: the next step is on another page, so this step needs "go"',
+  ]);
+});
+
+test('files of one page: one page entry; its title comes from the file, else a sibling, else the name', () => {
+  const pages = (title, siblingTitle) => {
+    const sibling = { screen: 'demo-list', title: siblingTitle, match: '/demo', annotations: { shelf: { does: 'Picks the shelf.' } } };
+    const own = { ...crossing([step('field'), step('shelf', { screen: 'demo-list' }), step('next')]), title, match: '/demo' };
+    return checkTours(own, new Map([['demo', own], ['demo-list', sibling]])).tours[0].pages;
+  };
+  assert.deepEqual(pages('Own', 'Sibling'), [{ screen: 'demo', title: 'Own' }]);
+  assert.deepEqual(pages(undefined, 'Sibling'), [{ screen: 'demo', title: 'Sibling' }]);
+  assert.deepEqual(pages(undefined, undefined), [{ screen: 'demo', title: 'demo' }]);
+});
+
 test('sharedKeys: keys are counted per page', () => {
   const { tours } = checkTours(
     spec([

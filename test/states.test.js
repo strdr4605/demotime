@@ -107,6 +107,20 @@ test('numberErrors: page order by the highest part; a second state on a part wai
   ]);
 });
 
+test('numberErrors with 2 files: one key can be 2 parts, and 2 keys can be one part', () => {
+  const of = (file, s) => ({ ...s, file });
+  const error = (id, key) => checkStates(spec([state(id, [{ key, message: 'x' }])])).states[0];
+  const states = [of('a', error('one', 'amount')), of('b', error('two', 'amount')), of('b', error('three', 'stock'))];
+  // The part of each file and key: "stock" of b is the same element as "amount" of a.
+  const parts = { 'a|amount': 'field', 'b|amount': 'button', 'b|stock': 'field' };
+  const tops = new Map([['field', 100], ['button', 20]]);
+  assert.deepEqual(numberErrors(states, tops, (s, key) => parts[`${s.file}|${key}`]), [
+    { id: 'two', n: 1, anchor: 'amount', keys: ['amount'], waits: false },
+    { id: 'one', n: 2, anchor: 'amount', keys: ['amount'], waits: false },
+    { id: 'three', n: 3, anchor: 'stock', keys: ['stock'], waits: true },
+  ]);
+});
+
 test('onPage: a part the page hides is on the page only when the same state shows it', () => {
   const { states } = checkStates(
     spec([

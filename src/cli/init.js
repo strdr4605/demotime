@@ -1,0 +1,147 @@
+// demotime init: makes the .demotime folder in a project. It asks no questions and installs nothing.
+import path from 'node:path';
+import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises';
+import { readOptional, targetProblem } from './config.js';
+import { CliError, EXIT } from './errors.js';
+import { JsonError, parseJson } from './json.js';
+
+const PACKAGE_SCHEMA = new URL('../../schema/screen.schema.json', import.meta.url);
+const DEFAULT_TARGET = 'http://localhost:3000';
+
+const SAMPLE_SCREEN = {
+  $schema: '../screen.schema.json',
+  screen: 'home',
+  match: '/',
+  annotations: {
+    heading: {
+      selector: 'h1',
+      does: 'Shows the title of the page. This is a sample: write here what the part does.',
+      status: 'needs-confirmation',
+    },
+  },
+};
+
+export const usage = `usage: demotime init [--target <url>] [--dir <dir>] [--force]
+
+  --target <url>   The URL of the app. Default: ${DEFAULT_TARGET}
+  --dir <dir>      The folder to make. Default: .demotime
+  --force          Write over an existing config.json. Screen files are never written over.
+`;
+
+export const options = {
+  target: { type: 'string', default: DEFAULT_TARGET },
+  dir: { type: 'string', default: '.demotime' },
+  force: { type: 'boolean' },
+};
+
+/**
+ * @param {{ target: string, dir: string, force?: boolean }} flags
+ * @param {string[]} _names
+ * @param {import('./main.js').Io} io
+ * @returns {Promise<number>}
+ */
+export async function run(flags, _names, io) {
+  const problem = targetProblem(flags.target);
+  if (problem) throw new CliError(`--target ${problem}`, EXIT.WRONG_USE);
+
+  const folder = path.resolve(io.cwd, flags.dir);
+  const configFile = path.join(folder, 'config.json');
+  const show = (file) => path.relative(io.cwd, file);
+
+  if (!flags.force && (await readOptional(configFile)) !== undefined) {
+    throw new CliError(`${show(configFile)} exists. Use --force to write over it.`, EXIT.FOUND_ERRORS);
+  }
+
+  // Read package.json before the first write: a bad file must not leave half of the work.
+  const project = await readPackage(path.join(io.cwd, 'package.json'), show);
+
+  // The other commands find only a folder with the default name. For another folder they need the flag.
+  const specsFlag = path.basename(folder) === '.demotime' && isUp(path.dirname(folder), io.cwd) ? '' : ` --specs ${quote(flags.dir)}`;
+  const scripts = { demotime: `demotime${specsFlag}`, 'demotime:check': `demotime check${specsFlag}` };
+
+  await mkdir(path.join(folder, 'screens'), { recursive: true });
+  await writeFile(configFile, toJson({ version: 1, target: flags.target, port: 4400 }));
+  await copyFile(PACKAGE_SCHEMA, path.join(folder, 'screen.schema.json'));
+
+  const done = [`wrote ${show(configFile)}`, `wrote ${show(path.join(folder, 'screen.schema.json'))}`];
+  if (await addSampleScreen(folder)) done.push(`wrote ${show(path.join(folder, 'screens', 'home.json'))}`);
+  if (project) done.push(...(await addScripts(project, scripts)));
+
+  io.stdout.write(`${done.join('\n')}
+
+Next:
+  npm i -D -E @strdr4605/demotime
+  npx demotime${specsFlag}
+  npx demotime check${specsFlag}
+`);
+
+  return EXIT.OK;
+}
+
+// A project that has screens needs no sample.
+async function addSampleScreen(folder) {
+  const screens = path.join(folder, 'screens');
+  const files = await readdir(screens);
+  if (files.some((file) => file.endsWith('.json'))) return false;
+
+  await writeFile(path.join(screens, 'home.json'), toJson(SAMPLE_SCREEN), { flag: 'wx' });
+  return true;
+}
+
+async function readPackage(file, show) {
+  const text = await readOptional(file);
+  if (text === undefined) return undefined;
+
+  try {
+    const content = parseJson(text);
+    if (!isObject(content) || !isObject(content.scripts ?? {})) throw new CliError(`${show(file)}: the file and its "scripts" must be JSON objects`, EXIT.WRONG_USE);
+
+    return { file, text, content };
+  } catch (err) {
+    if (!(err instanceof JsonError)) throw err;
+    throw new CliError(`${show(file)}:${err.line}:${err.column}: ${err.message}`, EXIT.WRONG_USE);
+  }
+}
+
+async function addScripts({ file, text, content }, scripts) {
+  const present = content.scripts ?? {};
+  const missing = Object.keys(scripts).filter((name) => !Object.hasOwn(present, name));
+  const kept = Object.keys(scripts).filter((name) => Object.hasOwn(present, name) && present[name] !== scripts[name]);
+
+  if (missing.length > 0) {
+    const added = Object.fromEntries(missing.map((name) => [name, scripts[name]]));
+    await writeFile(file, inStyleOf(text, { ...content, scripts: { ...present, ...added } }));
+  }
+
+  return [
+    ...missing.map((name) => `added the script "${name}" to package.json`),
+    ...kept.map((name) => `kept the script "${name}" of package.json: it exists already`),
+  ];
+}
+
+// Keeps the indentation, the line breaks and the end of the file, so that the diff shows only the new lines.
+function inStyleOf(text, content) {
+  const indent = text.match(/^[ \t]+(?=")/m)?.[0] ?? '  ';
+  const end = text.match(/\s*$/)[0];
+  const json = JSON.stringify(content, null, indent);
+
+  return (text.includes('\r\n') ? json.replaceAll('\n', '\r\n') : json) + end;
+}
+
+function toJson(value) {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+function quote(text) {
+  return /^[\w./-]+$/.test(text) ? text : JSON.stringify(text);
+}
+
+// True when `folder` is `from` or one of its parents.
+function isUp(folder, from) {
+  const relative = path.relative(folder, from);
+  return !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}

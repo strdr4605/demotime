@@ -1,5 +1,6 @@
 // DemoTime dev bar. The proxy injects this file into each HTML page as an ES module.
-// It uses the screen specs whose `match` is the current URL path and gives an Inspect mode.
+// It uses the screen specs whose `match` wins for the current URL path (see match.js) and gives an Inspect mode.
+import { filesFor } from './match.js';
 import { EASE_IN, EASE_OUT, GLIDE, POP, place, reduced, viewport } from './motion.js';
 import { checkTours, createOnboarding } from './onboarding.js';
 import { checkStates, createStates } from './states.js';
@@ -65,6 +66,7 @@ function start() {
 
   let allEntries = [];
   let entries = [];
+  let pageSpecs = []; // the spec files of this page, in the order of their names
   let visible = new Map();
   let inspect = false;
   let current = null;
@@ -102,7 +104,7 @@ function start() {
 
   const { host, bar, pill, modes, inspectButton, onboardingButton, statesButton, simTag, summary, unresolved, slot, statesSlot, card, ring, boxes } = mount();
   const modeButtons = { inspect: inspectButton, onboarding: onboardingButton, states: statesButton };
-  const onboarding = createOnboarding({ bar, slot, modeButton: onboardingButton, setGuard, icon, esc, roleChip, isDemo: () => demo, follow });
+  const onboarding = createOnboarding({ bar, slot, modeButton: onboardingButton, setGuard, icon, esc, roleChip, isDemo: () => demo, follow, screensOf: (path) => filesFor(allSpecs, path).map((spec) => spec.screen) });
   const states = createStates({ bar, slot: statesSlot, tag: simTag, setGuard, otherMode: () => mode === 'onboarding', follow, icon, esc });
 
   const pageHandlers = {
@@ -136,12 +138,12 @@ function start() {
   loadSpecs()
     .then((found) => {
       allSpecs = found;
-      allEntries = found.flatMap((spec) => Object.entries(spec.annotations ?? {}).map(([key, ann]) => ({ key, ann, spec })));
+      allEntries = found.flatMap((spec) => Object.entries(spec.annotations ?? {}).flatMap(([key, ann]) => (isObject(ann) ? { key, ann, spec } : [])));
       if (allEntries.length || allSpecs.some((spec) => spec.checked.tours.length || spec.checkedStates.states.length)) watch();
       // A bar that restoreOpen opened shows its counts also when no spec has content to watch.
       else recheck();
       // A guided tour from the page before goes on here: the bar opens by itself, with Onboarding on.
-      const page = pageTours();
+      const page = pageTours(filesFor(allSpecs, location.pathname));
       if (onboarding.waiting(page.list, page.names)) {
         setOpen(true);
         setMode('onboarding');
@@ -270,7 +272,7 @@ function start() {
   }
 
   // Escape closes one thing at a time. The Inspect card goes first (Inspect's onKey stops the event),
-  // then the job list or a running tour (Onboarding), then the mode itself.
+  // then the tour list or a running tour (Onboarding), then the mode itself.
   function onEscape(e) {
     if (e.key !== 'Escape' || !mode || e.defaultPrevented) return;
     e.preventDefault();
@@ -446,34 +448,52 @@ function start() {
     demo = config.demo === true;
     const specs = await Promise.all(
       names.map((name) =>
-        getJson(`/__demotime/screens/${encodeURIComponent(name)}.json`).catch((err) => {
-          console.warn('[demotime]', err.message);
-          specNote = 'a spec failed to load, see console';
-          return null;
-        }),
+        getJson(`/__demotime/screens/${encodeURIComponent(name)}.json`)
+          .then((spec) => readable(spec, name))
+          .catch((err) => skipSpec(name, err)),
       ),
     );
 
-    // A spec without "screen" takes its file name, so a step's "screen" finds it.
-    specs.forEach((spec, n) => {
-      if (spec) spec.screen ??= names[n];
-    });
     const found = specs.filter(Boolean);
     const byName = new Map(found.map((spec) => [spec.screen, spec]));
 
     // The tours are checked once, at load. Each tour keeps its spec, and each step the spec of its page,
     // to find its part among the entries.
-    return found.map((spec) => {
-      const checked = checkTours(spec, byName);
-      for (const tour of checked.tours) {
-        tour.spec = spec;
-        for (const step of tour.steps) step.spec = byName.get(step.screen) ?? null;
+    return found.filter((spec) => {
+      try {
+        const checked = checkTours(spec, byName);
+        for (const tour of checked.tours) {
+          tour.spec = spec;
+          for (const step of tour.steps) step.spec = byName.get(step.screen) ?? null;
+        }
+        // The states are checked once too. Each keeps its spec, to find its parts among the entries.
+        const checkedStates = checkStates(spec);
+        for (const s of checkedStates.states) s.spec = spec;
+        return Object.assign(spec, { checked, checkedStates });
+      } catch (err) {
+        return skipSpec(spec.screen, err);
       }
-      // The states are checked once too. Each keeps its spec, to find its parts among the entries.
-      const checkedStates = checkStates(spec);
-      for (const s of checkedStates.states) s.spec = spec;
-      return Object.assign(spec, { checked, checkedStates });
     });
+  }
+
+  // The spec with safe values in the fields that the bar reads without a check. `demotime check` reports bad values.
+  function readable(spec, name) {
+    if (!isObject(spec)) throw new Error('the file is not a JSON object');
+    // A spec without "screen" takes its file name, so a step's "screen" finds it.
+    if (typeof spec.screen !== 'string') spec.screen = name;
+    if (!Array.isArray(spec.roles)) delete spec.roles;
+    return spec;
+  }
+
+  // A bad file is left out. It does not stop the bar or the other files.
+  function skipSpec(name, err) {
+    console.warn('[demotime]', `${name}: ${err.message}`);
+    specNote = 'a spec failed to load, see console';
+    return null;
+  }
+
+  function isObject(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
   }
 
   async function getJson(url) {
@@ -537,27 +557,32 @@ function start() {
     if (!bar.classList.contains('open')) return;
 
     // Filter here, not at load: a single-page app changes the path without a reload.
-    entries = allEntries.filter((e) => e.spec.match === location.pathname);
+    pageSpecs = filesFor(allSpecs, location.pathname);
+    entries = allEntries.filter((e) => pageSpecs.includes(e.spec));
     visible = new Map();
     for (const entry of entries) {
       entry.el = null;
+      entry.sameAs = null;
       try {
         entry.el = find(entry.ann.selector);
       } catch {
         entry.invalid = true;
       }
       entry.status = !entry.el ? 'unresolved' : isVisible(entry.el) ? 'visible' : 'hidden';
-      if (entry.status === 'visible') visible.set(entry.el, entry);
+      if (entry.status !== 'visible') continue;
+      // Inspect shows one annotation for each element: the first one. One from another file goes to the unresolved list.
+      const first = visible.get(entry.el);
+      if (!first) visible.set(entry.el, entry);
+      else if (first.spec !== entry.spec) entry.sameAs = first;
     }
 
-    const page = pageTours();
+    const page = pageTours(pageSpecs);
     tours = page.list;
     tourProblems = page.problems;
     onboarding.update(tours, entries, page.names);
     if (mode === 'onboarding' && !tours.length) setMode(null);
-    const hereSpecs = allSpecs.filter((spec) => spec.match === location.pathname);
-    stateList = hereSpecs.flatMap((spec) => spec.checkedStates.states);
-    stateProblems = hereSpecs.flatMap((spec) => spec.checkedStates.problems);
+    stateList = pageSpecs.flatMap((spec) => spec.checkedStates.states);
+    stateProblems = pageSpecs.flatMap((spec) => spec.checkedStates.problems.map((p) => ({ ...p, screen: spec.screen })));
     states.update(stateList, entries);
     if (mode === 'states' && !stateList.length) setMode(null);
 
@@ -568,14 +593,13 @@ function start() {
   }
 
   // The tours of this page: those that start here first, then those that pass through it. The problems are
-  // those of this page's own files.
-  function pageTours() {
-    const here = allSpecs.filter((spec) => spec.match === location.pathname);
+  // those of this page's own files (`here`).
+  function pageTours(here) {
     const names = here.map((spec) => spec.screen);
     const starts = (t) => names.includes(t.steps[0].screen);
     const list = allSpecs.flatMap((spec) => spec.checked.tours).filter((t) => t.steps.some((s) => names.includes(s.screen)));
     list.sort((a, b) => Number(starts(b)) - Number(starts(a)));
-    return { list, names, problems: here.flatMap((spec) => spec.checked.problems) };
+    return { list, names, problems: here.flatMap((spec) => spec.checked.problems.map((p) => ({ ...p, screen: spec.screen }))) };
   }
 
   // Playwright-like form role=<role>[name="<accessible name>"]: it needs no id or class in the page markup.
@@ -641,10 +665,15 @@ function start() {
       .map(([tone, text]) => `<span class="stat"><i class="dot ${tone}"></i>${esc(text)}</span>`)
       .join('<span class="sep"> · </span>');
 
+    // With 2 or more files on the page, each problem names its file.
+    const file = (screen) => (pageSpecs.length > 1 ? `<code>${esc(screen)}.json</code> ` : '');
     const problems = [
-      ...bad.map((e) => `<li><b>${esc(e.key)}</b> <code>${esc(e.ann.selector)}</code>${e.invalid ? ' (invalid selector)' : ''}</li>`),
-      ...[...tourProblems, ...onboarding.problems()].map((p) => `<li><b>${esc(p.tour ? `tour ${p.tour}` : 'tours')}</b> ${esc(p.message)}</li>`),
-      ...stateProblems.map((p) => `<li><b>${esc(p.state ? `state ${p.state}` : 'states')}</b> ${esc(p.message)}</li>`),
+      ...bad.map((e) => `<li>${file(e.spec.screen)}<b>${esc(e.key)}</b> <code>${esc(e.ann.selector)}</code>${e.invalid ? ' (invalid selector)' : ''}</li>`),
+      ...entries
+        .filter((e) => e.sameAs)
+        .map((e) => `<li>${file(e.spec.screen)}<b>${esc(e.key)}</b> is the same element as "${esc(e.sameAs.key)}" in ${esc(e.sameAs.spec.screen)}.json</li>`),
+      ...[...tourProblems, ...onboarding.problems()].map((p) => `<li>${file(p.screen)}<b>${esc(p.tour ? `tour ${p.tour}` : 'tours')}</b> ${esc(p.message)}</li>`),
+      ...stateProblems.map((p) => `<li>${file(p.screen)}<b>${esc(p.state ? `state ${p.state}` : 'states')}</b> ${esc(p.message)}</li>`),
     ];
     unresolved.hidden = !problems.length || pill.getAttribute('aria-expanded') !== 'true' || mode === 'onboarding' || mode === 'states';
     unresolved.querySelector('summary').innerHTML = `${icon('chevron', 'chev')}<span>${problems.length} unresolved</span>`;
@@ -680,6 +709,8 @@ function start() {
 
     const details = card.querySelector('details');
     details?.addEventListener('toggle', () => {
+      // The event is asynchronous: the card can be closed before it comes.
+      if (!current) return;
       evidenceOpen = details.open;
       placeCard({ keepSide: true });
     });

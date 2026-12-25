@@ -1,4 +1,4 @@
-// DemoTime Onboarding: the jobs of a screen, step by step. Explore (free roam) or Guided (a tour with a soft dim).
+// DemoTime Onboarding: the tours of a screen, step by step. Explore (free roam) or Guided (a tour with a soft dim).
 // The functions before createOnboarding have no DOM access at import time, so Node tests can import this file.
 import { EASE_IN, EASE_OUT, FLY, GLIDE, POP, cancelAll, clamp, mover, place, reduced, viewport } from './motion.js';
 
@@ -15,6 +15,7 @@ export function checkTours(spec, screens = new Map()) {
   const list = spec.tours ?? [];
   const screen = spec.screen ?? 'screen';
   const specOf = (name) => (name === screen ? spec : (screens.get(name) ?? null));
+  const same = (a, b) => samePage({ screen: a, spec: specOf(a) }, { screen: b, spec: specOf(b) });
   if (!Array.isArray(list)) return { tours, problems: [{ tour: '', message: '"tours" must be a list' }] };
 
   const seen = new Set();
@@ -67,22 +68,35 @@ export function checkTours(spec, screens = new Map()) {
 
     // A page change needs "go" on the last step before it, and "go" needs a page change after it.
     steps.forEach((s, i) => {
-      const changes = i + 1 < steps.length && steps[i + 1].screen !== s.screen;
+      const changes = i + 1 < steps.length && !same(steps[i + 1].screen, s.screen);
       if (changes && !s.go) say(`step ${i + 1}: the next step is on another page, so this step needs "go"`);
       if (!changes && s.go) say(`step ${i + 1}: "go" needs the next step on another page`);
     });
 
     const presses = steps.flatMap((s, i) => (s.press ? [i] : []));
     if (presses.length > 1) say('"press" is on more than 1 step');
-    const pages = [...new Set(steps.map((s) => s.screen))].map((name) => ({ screen: name, title: pageTitle(specOf(name), name) }));
+    // One entry for each page: the first of its files that the tour uses.
+    const names = steps.map((s) => s.screen);
+    const pages = names
+      .filter((name, i) => names.findIndex((other) => same(other, name)) === i)
+      .map((name) => {
+        const siblings = [...screens.keys()].filter((other) => same(other, name)).map(specOf);
+        return { screen: name, title: pageTitle([specOf(name), ...siblings], name) };
+      });
     const uid = `${screen}:${id}${twice ? `#${n + 1}` : ''}`;
     tours.push({ uid, screen, id, title, draft: raw.status !== 'verified', tab: presses[0] ?? -1, steps, pages });
   });
   return { tours, problems };
 }
 
+// Two steps are on the same page when their files have the same "match". A file can be missing, or have no "match":
+// then only its own steps are on its page. Each step is { screen, spec }.
+export function samePage(a, b) {
+  return a.screen === b.screen || (typeof a.spec?.match === 'string' && a.spec.match === b.spec?.match);
+}
+
 // Keys that more than 1 tour uses on the same page (such as the shared Next button). They say nothing about
-// which job is on screen.
+// which tour is on screen.
 export function sharedKeys(tours) {
   const count = new Map();
   for (const t of tours) {
@@ -91,8 +105,8 @@ export function sharedKeys(tours) {
   return new Set([...count].filter(([, n]) => n > 1).map(([k]) => k));
 }
 
-// The job the bar shows: the one whose tab is selected, else the one with most of its own steps on screen,
-// else the first. Each job is { selected, own }.
+// The tour the bar shows: the one whose tab is selected, else the one with most of its own steps on screen,
+// else the first. Each tour is { selected, own }.
 export function pickJob(jobs) {
   const open = jobs.findIndex((j) => j.selected);
   if (open >= 0) return open;
@@ -182,9 +196,10 @@ function sentence(text) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-// A page's name in the bar: the screen file's "title", else the screen name.
-function pageTitle(spec, name) {
-  return typeof spec?.title === 'string' && spec.title.trim() ? spec.title.trim() : name;
+// A page's name in the bar: the first "title" in its files, else the screen name.
+function pageTitle(specs, name) {
+  const titled = specs.find((spec) => typeof spec?.title === 'string' && spec.title.trim());
+  return titled ? titled.title.trim() : name;
 }
 
 function squash(text) {
@@ -196,9 +211,9 @@ const STYLE_KEY = 'demotime:explore-style';
 const DONE_KEY = 'demotime:done:';
 
 // The Onboarding UI. It lives in the bar's shadow root: its controls in `slot` (inside the bar); the frame,
-// the cards and the job list immediately before the bar. The bar calls update() after each page check, setOn() when
-// the mode changes, and escape() on Escape. `setGuard` sets the bar's press guard; `icon`, `esc` and `roleChip` are the bar's.
-export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, roleChip, isDemo = () => false, follow = () => {} }) {
+// the cards and the tour list immediately before the bar. The bar calls update() after each page check, setOn() when
+// the mode changes, and escape() on Escape. `screensOf` gives the screen names of a path. `setGuard` sets the bar's press guard; `icon`, `esc` and `roleChip` are the bar's.
+export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, roleChip, isDemo = () => false, follow = () => {}, screensOf = () => [] }) {
   const css = document.createElement('style');
   css.textContent = STYLES;
   const layer = node('div', 'layer');
@@ -224,8 +239,8 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   let path = location.pathname; // the path that `here` belongs to
   let routed = false; // a single-page app changed the route: the referrer is not the page before any more
   let problems = [];
-  let jobUid = null; // the job in the bar
-  let autoUid = null; // the job of the open tab
+  let jobUid = null; // the tour in the bar
+  let autoUid = null; // the tour of the open tab
   let type = load(TYPE_KEY, ['explore', 'guided'], 'explore');
   let exploreStyle = load(STYLE_KEY, ['bar', 'flashlight'], 'bar');
   let tour = null; // { i } while a guided tour runs
@@ -258,10 +273,10 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     problems = tours.flatMap((t) => {
       const out = [];
       const el = tabEl(t);
-      if (el && !isSafeTab(el)) out.push({ tour: t.id, message: `step ${t.tab + 1}: "press" is only for a tab that stays on this page` });
+      if (el && !isSafeTab(el)) out.push({ tour: t.id, screen: t.screen, message: `step ${t.tab + 1}: "press" is only for a tab that stays on this page` });
       t.steps.forEach((s, i) => {
         const part = s.go === 'link' ? stepInfo(t, i).el : null;
-        if (part && !isPageLink(part)) out.push({ tour: t.id, message: `step ${i + 1}: "go": "link" needs a link to another page` });
+        if (part && !isPageLink(part)) out.push({ tour: t.id, screen: t.screen, message: `step ${i + 1}: "go": "link" needs a link to another page` });
       });
       return out;
     });
@@ -323,7 +338,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     if (!resumeSaved()) renderMid(true);
   }
 
-  // Escape: the job list first, then a running tour. False when there was nothing to close.
+  // Escape: the tour list first, then a running tour. False when there was nothing to close.
   function escape() {
     if (jobButton()?.getAttribute('aria-expanded') === 'true') {
       openSheet(false);
@@ -427,7 +442,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   // The screens of the page before this one in the history (same site only): the page that the browser goes back to.
   // It is not always the page that the person saw last: that one can also be the next one in the history.
   // shortcut: a browser without the Navigation API has only the referrer, and no Back after a change of route.
-  function cameFrom(t) {
+  function cameFrom() {
     const nav = window.navigation;
     const before = nav ? nav.entries()[nav.currentEntry?.index - 1]?.url : routed ? '' : document.referrer;
     let path = '';
@@ -437,7 +452,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     } catch {
       // No page before, or a page of a different site.
     }
-    return t.steps.filter((s) => s.spec?.match === path).map((s) => s.screen);
+    return screensOf(path);
   }
 
   // Back on a page from the browser's memory (back-forward cache): this page's old tour is stale; the kept one goes on.
@@ -451,13 +466,14 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
 
   // While Onboarding is on, annotated parts stay blocked as in Inspect. A tab that a tour presses, and a link that
   // a tour opens ("go": "link"), stay clickable.
+  // Compare the elements: two files of the page can describe the same one, and the bar gives the first.
   function allowsPress(entry) {
     return tours.some((t) =>
-      t.steps.some((s, i) => entryOf(t, i) === entry && ((i === t.tab && isSafeTab(entry.el)) || (s.go === 'link' && isPageLink(entry.el)))),
+      t.steps.some((s, i) => entryOf(t, i)?.el === entry.el && ((i === t.tab && isSafeTab(entry.el)) || (s.go === 'link' && isPageLink(entry.el)))),
     );
   }
 
-  // --- Jobs and steps
+  // --- Tours and steps
 
   function J() {
     return tours.find((t) => t.uid === jobUid) ?? tours[0];
@@ -471,14 +487,14 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     return spec ? (entries.find((e) => e.spec === spec && e.key === s.key) ?? null) : null;
   }
 
-  // Where a step's part is: elsewhere (on another page); visible; away (on a closed tab of the job);
+  // Where a step's part is: elsewhere (on another page); visible; away (on a closed tab of the tour);
   // hidden (not on screen); missing (no part).
   function stepInfo(t, i) {
     if (!here.includes(t.steps[i].screen ?? t.screen)) return { state: 'elsewhere', el: null };
     const entry = entryOf(t, i);
     if (!entry || entry.status === 'unresolved') return { state: 'missing', el: null };
     const tab = tabEl(t);
-    // A shared step (such as Next) is on every tab, but with the job's tab closed it does another tab's action.
+    // A shared step (such as Next) is on every tab, but with the tour's tab closed it does another tab's action.
     const s = t.steps[i];
     if (entry.status === 'visible' && sharedKeys(tours).has(`${s.screen ?? t.screen}|${s.key}`) && i !== t.tab && tab !== null && !isSelectedTab(tab)) {
       return { state: 'away', el: entry.el };
@@ -494,15 +510,16 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
 
   // The name of the page of step i, as the bar shows it.
   function pageName(t, i) {
-    const screen = t.steps[i].screen;
-    return t.pages?.find((p) => p.screen === screen)?.title ?? screen;
+    const step = t.steps[i];
+    const first = t.steps.find((s) => samePage(s, step));
+    return t.pages?.find((p) => p.screen === first.screen)?.title ?? step.screen;
   }
 
   function tabName(t) {
     return squash(tabEl(t)?.textContent ?? '');
   }
 
-  // The job of the open tab, else the job with most of its own steps on screen, else the first.
+  // The tour of the open tab, else the tour with most of its own steps on screen, else the first.
   function pickAuto() {
     const shared = sharedKeys(tours);
     const jobs = tours.map((t) => {
@@ -633,7 +650,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     }
     if (exploreStyle === 'flashlight') return '<span class="hint">Point at the page. Hold <kbd>⌥</kbd> for all.</span>';
     // Between the steps of two pages, a thin upright line instead of the short link.
-    const gap = (i) => (t.steps[i].screen === t.steps[i - 1].screen ? ' <i class="lk"></i> ' : ' <i class="pg" aria-hidden="true"></i> ');
+    const gap = (i) => (samePage(t.steps[i], t.steps[i - 1]) ? ' <i class="lk"></i> ' : ' <i class="pg" aria-hidden="true"></i> ');
     return `<div class="steps">${t.steps.map((_, i) => (i ? gap(i) : '') + stepHtml(t, i)).join('')}</div>`;
   }
 
@@ -800,10 +817,10 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     tip(stepEl, i + 1, s.title, text, state, ['above']);
   }
 
-  // "Flashlight": a soft light follows the pointer over the page. The numbers of the job's steps that are on screen
+  // "Flashlight": a soft light follows the pointer over the page. The numbers of the tour's steps that are on screen
   // sit on the top left corner of their parts and fade in as the pointer comes near (full within 24 px, gone at 204 px).
   // Within 30 px the number lifts, opens its title, and the frame lights the part. Alt shows all numbers.
-  // Steps whose part is not on screen show nothing; with the job's tab closed, only the tab's number shows.
+  // Steps whose part is not on screen show nothing; with the tour's tab closed, only the tab's number shows.
   function wireFlashlight(signal) {
     const t = J();
     const glow = node('span', 'glow');
@@ -853,7 +870,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
       'pointermove',
       (e) => {
         const path = e.composedPath();
-        // On the bar or the job list the light goes out.
+        // On the bar or the tour list the light goes out.
         if (path.includes(bar) || path.includes(sheet)) return away();
         pt = { x: e.clientX, y: e.clientY };
         glow.style.opacity = '1';
@@ -892,9 +909,9 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     );
   }
 
-  // --- The job list
+  // --- The tour list
 
-  // It rises out of the job name. Not during a guided tour.
+  // It rises out of the tour name. Not during a guided tour.
   function openSheet(yes) {
     const button = jobButton();
     if (!button || (yes && tour)) return;
@@ -916,7 +933,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     sheet.hidden = false;
     const b = button.getBoundingClientRect();
     sheet.style.left = `${clamp(b.left - 6, 8, viewport().w - sheet.offsetWidth - 8)}px`;
-    // Anchored by its bottom edge to the top of the bar: the job name and the sheet height are still settling on the first open.
+    // Anchored by its bottom edge to the top of the bar: the tour name and the sheet height are still settling on the first open.
     sheet.style.top = 'auto';
     sheet.style.bottom = `${viewport().h - bar.getBoundingClientRect().top + 8}px`;
     const seg = sheet.querySelector('.mseg');
@@ -934,7 +951,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   function sheetHtml() {
     const rows = tours.map((t) => {
       const missing = t.steps.filter((_, i) => stepInfo(t, i).state === 'missing').length;
-      // One badge: the job of the open tab, else missing parts, else finished, else draft.
+      // One badge: the tour of the open tab, else missing parts, else finished, else draft.
       const badge =
         t.uid === autoUid
           ? '<span class="badge here">Open now</span>'
@@ -950,7 +967,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
       const where = `${pages}${starts}${tabName(t) ? ` · ${esc(tabName(t))} tab` : ''}`;
       return `<li><button class="jrow${t.uid === jobUid ? ' cur' : ''}" data-uid="${esc(t.uid)}"><span class="ic">${icon('route')}</span> <span class="rn">${esc(t.title)} <small>${plural(t.steps.length, 'step')}${where}</small></span> ${badge}</button></li>`;
     });
-    return `<div class="sh-head">Jobs on this screen <span class="count">${tours.length}</span></div>
+    return `<div class="sh-head">Tours on this screen <span class="count">${tours.length}</span></div>
       <ul class="jobs">${rows.join('')}</ul>
       <div class="sh-foot">Explore style <div class="mseg" role="radiogroup" aria-label="Explore style"><span class="thumb" aria-hidden="true"></span><button role="radio" data-style="bar" aria-checked="${exploreStyle === 'bar'}">${icon('bar')}In the bar</button><button role="radio" data-style="flashlight" aria-checked="${exploreStyle === 'flashlight'}">${icon('light')}Flashlight</button></div></div>`;
   }
@@ -974,14 +991,14 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     if (type === 'explore') renderMid(true);
   }
 
-  // The list closes on a press outside it and outside the job name.
+  // The list closes on a press outside it and outside the tour name.
   function onOutside(e) {
     if (jobButton()?.getAttribute('aria-expanded') !== 'true') return;
     const path = e.composedPath();
     if (!path.includes(sheet) && !path.includes(jobButton())) openSheet(false);
   }
 
-  // Hover a row: the frame goes to that job's tab, so you see where the job lives.
+  // Hover a row: the frame goes to that tour's tab, so you see where the tour lives.
   sheet.addEventListener('pointerover', (e) => {
     const row = e.target.closest('.jrow');
     const t = row && tours.find((x) => x.uid === row.dataset.uid);
@@ -1030,7 +1047,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     // the tour opens the link. Back to the page before a link: the browser goes back.
     if (dir > 0 && t.steps[from].go === 'send') return;
     if (dir > 0 && t.steps[from].go === 'link') return leave(t, from);
-    const back = dir < 0 ? backFrom(t, from, here, cameFrom(t)) : 'step';
+    const back = dir < 0 ? backFrom(t, from, here, cameFrom()) : 'step';
     if (back === 'history') return goBack(i);
     if (back === 'none') return;
     const my = ++token;
@@ -1164,7 +1181,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
           : 'The next steps need demo mode: sending this form is blocked here.'
         : '';
     const again = tour?.again && i === tour.i ? 'The page came back. Check the message on the page, fix it, and press Next again.' : '';
-    const back = backFrom(t, i, here, cameFrom(t));
+    const back = backFrom(t, i, here, cameFrom());
     const backTitle = back === 'none' && i > 0 ? ' title="Earlier steps are on the previous page."' : '';
     const sends = t.steps.some((x) => x.go === 'send');
     return `<div class="thead"><span class="tk">${icon('route')}</span> <span class="tname">${esc(t.title)}</span> <span class="tcount">${i + 1} of ${n}</span></div>
@@ -1182,7 +1199,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     return `<ul class="roles">${names.map((role) => roleChip(role, roles[role])).join('')}</ul>`;
   }
 
-  // The tour ends: the frame and the dim fade, the card flies into the Onboarding button. `completed` marks the job
+  // The tour ends: the frame and the dim fade, the card flies into the Onboarding button. `completed` marks the tour
   // "Done" and pops the button. `quiet` leaves the middle of the bar to the caller.
   function finish(completed, quiet = false) {
     if (!tour) return;
@@ -1420,7 +1437,7 @@ const STYLES = `
   .lk { width: 10px; height: 2px; border-radius: 1px; background: var(--line); transition: background-color 0.25s; flex: none; }
   .lk.passed { background: rgba(31, 111, 235, 0.45); }
 
-  /* The job list */
+  /* The tour list */
   .sheet { position: fixed; width: min(330px, calc(100vw - 16px)); padding: 6px; background: #fff; border: 1px solid var(--edge); border-radius: 14px; box-shadow: var(--sheet-shadow);
     font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); transform-origin: 24px 100%; }
   .sh-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; font-size: 12px; color: var(--muted); font-weight: 600; }

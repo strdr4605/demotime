@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "PROPOSAL, 25 December 2026. No $id until a public URL exists. Keywords: only the subset that vscode-json-languageservice 5.3.11, 5.7.2 and 6.0.0-next.3 read in the same way. No unevaluatedProperties, $dynamicRef, $anchor, format, dependentRequired, contains. No keyword next to $ref other than description. patternErrorMessage is an editor keyword: Ajv needs strict:false or addVocabulary(['patternErrorMessage']). The schema has fixed errors only. Warnings and cross-reference rules are in the code: src/onboarding.js checkTours, src/states.js checkStates, demotime check.",
   "title": "DemoTime screen spec",
-  "description": "One file for each screen of the app: .demotime/screens/<name>.json. Only \"match\" is necessary. Each object is closed: an unknown key is an error. Put project data in \"meta\".",
+  "description": "One part of the notes for a page: .demotime/screens/<name>.json. Several files can have the same \"match\". The bar shows them together. Only \"match\" is necessary. Each object is closed: an unknown key is an error. Put project data in \"meta\".",
   "type": "object",
   "required": ["match"],
   "additionalProperties": false,
@@ -13,11 +13,11 @@
       "examples": ["../screen.schema.json"]
     },
     "screen": {
-      "description": "The name of the screen. Default: the file name without \".json\". If present, it must be equal to the file name (check rule screen/name). Tour steps on other pages use this name.",
+      "description": "The name of this file. Default: the file name without \".json\". If present, it must be equal to the file name (check rule screen/name). Tour steps in other files use this name.",
       "$ref": "#/$defs/name"
     },
     "title": {
-      "description": "The name of the page in the bar. Default: the screen name. Keep it below 40 characters (lint).",
+      "description": "The name of the page in the bar. Default: the screen name. Keep it below 40 characters (lint). One file of a page is sufficient. If more files have it, the text must be the same (check rule route/title).",
       "type": "string",
       "pattern": "\\S",
       "patternErrorMessage": "The text must not be empty.",
@@ -30,7 +30,7 @@
       "patternErrorMessage": "The text must not be empty."
     },
     "match": {
-      "description": "The URL path of the page. It starts with \"/\". No query string, no hash. A segment \":name\" matches one path segment. A last segment \"*\" matches the rest of the path. With 2 matching screens, the screen with fewest parameters wins.",
+      "description": "The URL path of the page. It starts with \"/\". No query string, no hash. A segment \":name\" matches one path segment. A last segment \"*\" matches the rest of the path. If 2 different patterns match, the pattern with fewest parameters wins. All files with that pattern show together.",
       "type": "string",
       "pattern": "^/$|^/\\*$|^(/([^/?#*:\\s]+|:[A-Za-z_][A-Za-z0-9_]*))+(/\\*|/)?$",
       "patternErrorMessage": "\"match\" must be a URL path: it starts with \"/\", has no \"?\", no \"#\" and no space. A parameter is a full segment \":name\". \"*\" can only be the last segment.",
@@ -50,12 +50,6 @@
       "patternErrorMessage": "The text must not be empty.",
       "examples": ["The page is the callback of the payment provider."]
     },
-    "revision": {
-      "description": "The commit of the app at which the verified entries were checked. Any name that the version control system can resolve (git hash, jj change ID, tag). \"demotime check\" compares the evidence files with this commit.",
-      "type": "string",
-      "pattern": "^\\S+$",
-      "examples": ["3f9c2ab"]
-    },
     "roles": {
       "description": "The roles of the app, in the order of the card. Default: the keys of each \"permission.roles\". The app owns the role names.",
       "type": "array",
@@ -64,14 +58,14 @@
       "examples": [["admin", "viewer"]]
     },
     "annotations": {
-      "description": "The parts of the page. The key is the stable name of the part: letters, digits, \"_\" and \"-\". Tours and states refer to it. Default: no parts. Keep a screen at 12 parts or fewer (lint).",
+      "description": "The parts of the page. The key is the stable name of the part: letters, digits, \"_\" and \"-\". Tours and states refer to it. Default: no parts. A key is unique in this file. Keep a file at 12 parts or fewer (lint).",
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/annotation" },
       "default": {}
     },
     "tours": {
-      "description": "The jobs of the screen, in the order of the job list. Default: no jobs. A tour stays in the file of the screen where it starts.",
+      "description": "The tours of this file, in the order of the tour list. Default: no tours. A tour stays in a file with the \"match\" of the page where it starts.",
       "type": "array",
       "items": { "$ref": "#/$defs/tour" },
       "default": []
@@ -114,7 +108,7 @@
       "const": true
     },
     "status": {
-      "description": "\"verified\": a person checked the statement against the evidence at \"revision\". \"needs-confirmation\" (the default): a draft. Never write \"verified\" for a statement that no person checked.",
+      "description": "\"verified\": a person checked the statement against the evidence. \"needs-confirmation\" (the default): a draft. Never write \"verified\" for a statement that no person checked.",
       "enum": ["verified", "needs-confirmation"],
       "default": "needs-confirmation"
     },
@@ -144,7 +138,7 @@
       "additionalProperties": false,
       "properties": {
         "selector": {
-          "description": "Finds exactly one element. Prefer role=<role>[name=\"<accessible name>\"], an id or [data-testid]. Any other text is a CSS selector. Do not use generated classes or :nth-child.",
+          "description": "Finds the element to annotate. If more than one element agrees, the bar uses the first one and gives no warning. If no element agrees, the annotation is \"unresolved\". Prefer role=<role>[name=\"<accessible name>\"], an id or [data-testid]. Any other text is a CSS selector. Do not use generated classes or :nth-child.",
           "type": "string",
           "minLength": 1,
           "if": { "pattern": "^role=" },
@@ -219,14 +213,14 @@
     },
 
     "tour": {
-      "description": "One job of the screen, step by step.",
+      "description": "One tour of the page, step by step.",
       "type": "object",
       "required": ["id", "title", "steps"],
       "additionalProperties": false,
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "title": {
-          "description": "The name of the job. 40 characters at most.",
+          "description": "The name of the tour. 40 characters at most.",
           "type": "string",
           "pattern": "\\S",
           "patternErrorMessage": "The text must not be empty.",
@@ -261,7 +255,7 @@
           "$ref": "#/$defs/name"
         },
         "screen": {
-          "description": "The screen of the step, when it is on another page. Default: the screen of this file.",
+          "description": "The file of the step, when it is not this file. That file can be for the same page or for another page. Default: this file.",
           "$ref": "#/$defs/name"
         },
         "short": {

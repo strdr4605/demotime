@@ -11,7 +11,7 @@
         "rule": "users.edit",
         "roles": { "viewer": "denied", "admin": "allowed" },
         "status": "verified",
-        "evidence": "app/perm.py:12"
+        "evidence": ["app/perm.py:12"]
       },
       "evidence": ["app/views.py:40", "app/templates/form.html:7", "html/a_long_directory/with_a_very_long_directory_name/item_list_page.js:702"],
       "status": "verified"

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- A strict policy in the page itself: it allows only the page's own script, by its nonce, and no inline style. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-page'; form-action 'self'">
+<meta name="description" content="A page with a Content-Security-Policy">
+<title>Strict page</title>
+</head>
+<body>
+<form id="order" method="post" action="/origin"><input name="amount" value="3"><button type="submit" id="save">Save</button></form>
+<script nonce="page">window.pageScript = true;</script>
+</body>
+</html>

@@ -1,7 +1,9 @@
 // Browser check of bar.js through the proxy. Playwright is a devDependency. The test uses the installed Google Chrome.
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { after, before, test } from 'node:test';
 import { createProxy } from '../src/proxy.js';
@@ -9,12 +11,13 @@ import { listen } from './fixture-server.js';
 
 const FIXTURE = new URL('./fixture/', import.meta.url);
 
-let upstream, proxy, browser, page;
+let upstream, target, proxy, browser, page;
 
 before(async () => {
   const html = await readFile(new URL('page.html', FIXTURE));
   upstream = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(html));
-  proxy = createProxy({ target: await listen(upstream), specs: FIXTURE.pathname });
+  target = await listen(upstream);
+  proxy = createProxy({ target, specs: FIXTURE.pathname });
 
   // Installed Google Chrome: playwright-core downloads no browser.
   browser = await chromium.launch({ channel: 'chrome' });
@@ -133,13 +136,205 @@ test('role= selector finds a button without id by its accessible name', async ()
   await inspect(false);
 });
 
+// --- Bad spec files: the bar and the other files go on
+
+const GOOD = { screen: 'good', match: '/x', annotations: { save: { selector: '#save', does: 'Saves the record.' } } };
+
+test('a spec file whose root is not an object is left out, the other files show', async (t) => {
+  const bad = { list: '[]', none: 'null', number: '7', text: '"x"', broken: '{' };
+  const p = await openWith(t, { ...bad, good: GOOD }, '/x');
+  assert.equal(await p.text('.summary'), '1 inspectable · a spec failed to load, see console');
+  await p.hover('#save');
+  assert.match(await p.text('.card'), /Saves the record/);
+  assert.deepEqual(p.errors, []);
+});
+
+test('an annotation that is not an object is left out, the others of its file show', async (t) => {
+  const annotations = { gone: null, list: [], text: 'x', save: GOOD.annotations.save };
+  const p = await openWith(t, { bad: { screen: 'bad', match: '/x', annotations } }, '/x');
+  assert.equal(await p.text('.summary'), '1 inspectable');
+  assert.deepEqual(p.errors, []);
+});
+
+test('"roles" that is not a list: the card still opens', async (t) => {
+  for (const roles of ['admin', { admin: true }, null, 3]) {
+    const p = await openWith(t, { bad: { ...GOOD, roles } }, '/x');
+    await p.hover('#save');
+    assert.match(await p.text('.card'), /Saves the record/, JSON.stringify(roles));
+    assert.deepEqual(p.errors, []);
+  }
+});
+
+test('"match" that is a list or not text: the file is on no page, the other files show', async (t) => {
+  const bad = (match) => ({ ...GOOD, match });
+  const p = await openWith(t, { a: bad(['/x']), b: bad(7), c: bad(null), d: bad({}), good: GOOD }, '/x');
+  assert.equal(await p.text('.summary'), '1 inspectable');
+  assert.equal(await p.locator('.unresolved').isVisible(), false);
+  assert.deepEqual(p.errors, []);
+});
+
+test('unknown top-level keys such as $schema are ignored', async (t) => {
+  const p = await openWith(t, { good: { $schema: './spec.schema.json', extra: [null], ...GOOD } }, '/x');
+  assert.equal(await p.text('.summary'), '1 inspectable');
+  assert.deepEqual(p.errors, []);
+});
+
+test('bad values in annotations, tours and states of a file do not stop the other files', async (t) => {
+  const bad = { screen: 7, match: '/x', annotations: null, tours: [null, { id: 'x', steps: [null] }], states: [null, { changes: [null] }] };
+  const p = await openWith(t, { bad, good: GOOD }, '/x');
+  assert.match(await p.text('.summary'), /^1 inspectable/);
+  assert.deepEqual(p.errors, []);
+});
+
+test('Escape directly after the Evidence list opens: the late toggle event makes no error', async (t) => {
+  const save = { selector: '#save', does: 'Saves.', evidence: ['app/views.py:40'] };
+  const p = await openWith(t, { a: { screen: 'a', match: '/x', annotations: { save } } }, '/x');
+  await p.hover('#save');
+  await p.page.click('#save');
+
+  // The browser sends the toggle event in a later task. Escape in the same task always comes before it.
+  await p.locator('.card details').evaluate((details) => {
+    const toggled = new Promise((done) => details.addEventListener('toggle', done));
+    details.open = true;
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return toggled.then(() => {});
+  });
+  assert.equal(await p.locator('.card').isVisible(), false);
+  assert.deepEqual(p.errors, []);
+});
+
+// --- Many spec files for one page
+
+test('2 files with the same match both show; the pattern with fewer parameters wins', async (t) => {
+  const files = {
+    'item-a': { screen: 'item-a', match: '/items/:id', annotations: { save: { selector: '#save', does: 'Saves.' } } },
+    'item-b': { screen: 'item-b', match: '/items/:id', annotations: { word: { selector: '[name=q]', does: 'Takes a word.' } } },
+    'item-new': { screen: 'item-new', match: '/items/new', annotations: { go: { selector: '[name=go]', does: 'Searches.' } } },
+  };
+  const p = await openWith(t, files, '/items/42');
+  assert.equal(await p.text('.summary'), '2 inspectable');
+  await p.hover('#save');
+  assert.match(await p.text('.card'), /Saves\./);
+  // The card of #save covers the field. A pointer that goes there while the card still grows is on its way to
+  // the card, and the card stays for 400 ms. Thus Escape closes the card first.
+  await p.page.keyboard.press('Escape');
+  await p.locator('.card').waitFor({ state: 'hidden' });
+  await p.hover('[name=q]');
+  await p.locator('.card', { hasText: 'Takes a word.' }).waitFor();
+  assert.match(await p.text('.card'), /Takes a word\./);
+
+  await route('/items/new', p.page);
+  assert.equal(await p.text('.summary'), '1 inspectable');
+  await route('/items/42/edit', p.page);
+  assert.equal(await p.text('.summary'), 'no spec for /items/42/edit');
+});
+
+test('the same element in 2 files: Inspect shows the first file, the list names the other', async (t) => {
+  const files = {
+    a: { screen: 'a', match: '/x', annotations: { save: { selector: '#save', does: 'From file a.' } } },
+    b: { screen: 'b', match: '/x', annotations: { store: { selector: 'button#save', does: 'From file b.' }, gone: { selector: '#gone', does: 'x' } } },
+  };
+  const p = await openWith(t, files, '/x');
+  assert.equal(await p.text('.summary'), '1 inspectable');
+  assert.deepEqual(await p.problems(), ['b.json gone #gone', 'b.json store is the same element as "save" in a.json']);
+  await p.hover('#save');
+  assert.match(await p.text('.card'), /From file a\./);
+});
+
+test('a tour step in the other file of the page needs no "go", and both parts are on screen', async (t) => {
+  const steps = [
+    { key: 'save', short: 'Save', title: 'Save it' },
+    { key: 'approve', screen: 'b', short: 'Approve', title: 'Approve it' },
+  ];
+  const files = {
+    a: { screen: 'a', match: '/x', annotations: { save: { selector: '#save', does: 'Saves.' } }, tours: [{ id: 'both', title: 'Both files', steps }] },
+    b: { screen: 'b', match: '/x', annotations: { approve: { selector: '#approve', does: 'Approves.' } } },
+  };
+  const p = await openWith(t, files, '/x');
+  assert.deepEqual(await p.problems(), []);
+  await p.locator('[data-mode="onboarding"]').click();
+  await p.page.waitForTimeout(700);
+  assert.equal(await p.locator('.mid .pg').count(), 0);
+  assert.deepEqual(await p.locator('.mid .step').evaluateAll((els) => els.map((el) => el.className)), ['step visible', 'step visible']);
+});
+
+test('All errors counts both files, also with the same key, and Normal gives the page back', async (t) => {
+  const error = (id, message) => ({ id, group: 'errors', title: id, when: 'Always.', changes: [{ key: 'field', invalid: true, message }] });
+  const file = (screen, selector, states) => ({ screen, match: '/x', annotations: { field: { selector, does: 'A part.' } }, states });
+  const files = {
+    a: file('a', '[name=q]', [error('q-empty', 'Type a word.')]),
+    b: file('b', '#save', [error('save-off', 'Not now.')]),
+    // The same element as in a.json: this error waits for the first one.
+    c: file('c', 'input[name=q]', [error('q-long', 'Too long.')]),
+  };
+  const p = await openWith(t, files, '/x');
+  const before = await p.page.evaluate(() => document.body.innerHTML);
+  await p.locator('[data-mode="states"]').click();
+  await p.page.waitForTimeout(700);
+  assert.match(await p.text('.tog'), /^All errors ?3$/);
+
+  await p.locator('.tog').click();
+  await p.page.waitForTimeout(700);
+  assert.deepEqual(await p.locator('.mk').allTextContents(), ['1', '2, 3']);
+  for (const expected of ['2 of 3', '3 of 3']) {
+    await p.locator('.fwd').click();
+    await p.page.waitForTimeout(700);
+    assert.equal(await p.text('.spos'), expected);
+  }
+
+  await p.locator('.sreset').click();
+  await p.page.waitForTimeout(700);
+  assert.equal(await p.page.evaluate(() => document.body.innerHTML), before);
+});
+
+// --- Helpers
+
+// A new page behind its own proxy, with the bar open. `files`: file name (without .json) to spec, or to raw text.
+async function openWith(t, files, pathname) {
+  const specs = await mkdtemp(path.join(os.tmpdir(), 'demotime-bar-'));
+  await mkdir(path.join(specs, 'screens'));
+  for (const [name, spec] of Object.entries(files)) {
+    await writeFile(path.join(specs, 'screens', `${name}.json`), typeof spec === 'string' ? spec : JSON.stringify(spec));
+  }
+
+  const own = createProxy({ target, specs });
+  const tab = await browser.newPage();
+  t.after(async () => {
+    await tab.close();
+    own.close();
+    await rm(specs, { recursive: true });
+  });
+
+  const errors = [];
+  tab.on('pageerror', (err) => errors.push(err.message));
+  await tab.goto(`${await listen(own)}${pathname}`);
+  await tab.locator('demotime-bar .pill').click();
+  await tab.locator('demotime-bar .summary', { hasText: 'inspectable' }).waitFor();
+
+  const locator = (selector) => tab.locator(`demotime-bar ${selector}`);
+  const read = (l) => l.textContent().then((s) => s.replace(/\s+/g, ' ').trim());
+  return {
+    page: tab,
+    errors,
+    locator,
+    text: (selector) => read(locator(selector)),
+    problems: async () => Promise.all((await locator('.unresolved li').all()).map(read)),
+    // With Inspect on.
+    hover: async (selector) => {
+      const button = locator('[data-mode="inspect"]');
+      if ((await button.getAttribute('aria-checked')) !== 'true') await button.click();
+      await tab.hover(selector);
+    },
+  };
+}
+
 // pushState plus a DOM change, as a single-page app router does.
-async function route(path) {
-  await page.evaluate((p) => {
+async function route(to, tab = page) {
+  await tab.evaluate((p) => {
     history.pushState(null, '', p);
     document.body.append(document.createElement('div'));
-  }, path);
-  await page.evaluate(() => new Promise(requestAnimationFrame));
+  }, to);
+  await tab.evaluate(() => new Promise(requestAnimationFrame));
 }
 
 async function inspect(on) {

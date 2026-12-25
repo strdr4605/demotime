@@ -4,10 +4,10 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { readdir, readFile } from 'node:fs/promises';
 
-// The bar is an ES module. It imports motion.js, onboarding.js and states.js from the same folder.
+// The bar is an ES module. It imports match.js, motion.js, onboarding.js and states.js from the same folder.
 const BAR_TAG = '<script type="module" src="/__demotime/bar.js"></script>';
 // The only files of src/ that the browser gets.
-const OWN_FILES = new Map(['bar.js', 'motion.js', 'onboarding.js', 'states.js'].map((name) => [`/__demotime/${name}`, new URL(`./${name}`, import.meta.url)]));
+const OWN_FILES = new Map(['bar.js', 'match.js', 'motion.js', 'onboarding.js', 'states.js'].map((name) => [`/__demotime/${name}`, new URL(`./${name}`, import.meta.url)]));
 
 // Only loopback names. Other names can be DNS rebinding from a hostile page in the same browser.
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
@@ -50,6 +50,9 @@ function forward(req, res, upstream) {
   const headers = { ...req.headers, host: upstream.host };
   // An uncompressed response lets us edit HTML; upstream is local, so the size cost is small.
   delete headers['accept-encoding'];
+  // The target app compares Origin with its own address (CSRF check). Only the proxy's own origin changes:
+  // a request from another site keeps its origin, so the app can still refuse it.
+  if (headers.origin === `http://${req.headers.host}`) headers.origin = upstream.origin;
 
   const upReq = http.request(
     { hostname: upstream.address, port: upstream.port, method: req.method, path: req.url, headers },
@@ -114,12 +117,11 @@ function injectBar(upRes, res, headers) {
     }
 
     // latin1 maps each byte to one char and back, so non-ASCII bytes survive in any ASCII-compatible charset.
-    const html = Buffer.from(addTag(body.toString('latin1')), 'latin1');
+    const html = Buffer.from(addTag(dropMetaPolicy(body.toString('latin1'))), 'latin1');
 
     delete headers['content-encoding'];
     delete headers['transfer-encoding'];
-    // A strict CSP can block the injected script. This proxy is a local demo tool, so drop the policy.
-    // shortcut: a CSP in a <meta> tag stays and can block the bar; remove it in addTag if a target app has one.
+    // A strict CSP can block the injected script. This proxy is a local demo tool, so drop the policy (dropMetaPolicy: the one in the page).
     delete headers['content-security-policy'];
     delete headers['content-security-policy-report-only'];
     headers['content-length'] = html.length;
@@ -137,6 +139,12 @@ function decode(raw, encoding = 'identity') {
   } catch {
     return undefined;
   }
+}
+
+// Without the <meta> tags that set a Content-Security-Policy. A quoted value can contain ">".
+// shortcut: also changes such a tag in a script text or a comment; use an HTML parser if a target app has one there.
+function dropMetaPolicy(html) {
+  return html.replace(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi, (tag) => (/\shttp-equiv\s*=\s*["']?\s*content-security-policy\b/i.test(tag) ? '' : tag));
 }
 
 function addTag(html) {
@@ -182,9 +190,13 @@ async function serveOwn(req, res, specs, demo) {
   }
 }
 
+// In order of file name, by code unit: the same order on each computer.
 async function listScreens(specs) {
   const files = await readdir(path.join(specs, 'screens'));
-  return files.filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -'.json'.length));
+  return files
+    .filter((f) => f.endsWith('.json'))
+    .map((f) => f.slice(0, -'.json'.length))
+    .sort();
 }
 
 function send(res, status, type, body) {

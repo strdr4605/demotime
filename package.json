@@ -1,17 +1,52 @@
 {
-  "name": "demotime",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@strdr4605/demotime",
+  "version": "0.1.0",
+  "description": "Notes with sources on a running web app: a local proxy, a dev bar, and a checker for the notes.",
+  "keywords": [
+    "demo",
+    "dev-bar",
+    "annotations",
+    "onboarding",
+    "product-tour",
+    "proxy",
+    "cli"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/strdr4605/demotime.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
-  "bin": { "demotime": "./src/cli.js" },
-  "engines": { "node": ">=22.1" },
-  "workspaces": ["sandbox/react"],
+  "bin": {
+    "demotime": "./src/cli.js"
+  },
+  "exports": {
+    "./schema/screen.schema.json": "./schema/screen.schema.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/",
+    "schema/"
+  ],
+  "engines": {
+    "node": ">=22.1"
+  },
+  "workspaces": [
+    "sandbox/react"
+  ],
   "scripts": {
     "test": "node --test test/*.test.js",
+    "check": "node src/cli.js check --specs sandbox/node/.demotime --root sandbox/node && node src/cli.js check --specs sandbox/react/.demotime --root sandbox/react",
     "sandbox:node": "node sandbox/node/server.js",
     "sandbox:react": "npm run dev --workspace sandbox/react",
     "demotime:node": "node src/cli.js --target http://localhost:4500 --port 4410 --specs sandbox/node/.demotime --demo http://localhost:4500",
     "demotime:react": "node src/cli.js --target http://localhost:4501 --port 4411 --specs sandbox/react/.demotime --demo http://localhost:4501"
   },
-  "devDependencies": { "playwright-core": "1.63.0" }
+  "devDependencies": {
+    "@exodus/schemasafe": "1.3.0",
+    "playwright-core": "1.63.0"
+  }
 }

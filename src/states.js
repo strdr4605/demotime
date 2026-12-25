@@ -89,21 +89,23 @@ export function checkStates(spec) {
 }
 
 // All errors: the error states that have a part on this page, numbered from the top of the page down by their
-// highest part (`tops`: a Map of key to the part's top). A state that shares a part with an earlier state in the
-// file waits: that part shows the earlier one until the stepper reaches the later one.
-export function numberErrors(states, tops) {
+// highest part (`tops`: a Map of part to its top). A state that shares a part with an earlier state in the list waits:
+// that part shows the earlier one until the stepper reaches the later one. `partOf` gives the part of a state's key:
+// two files of one page can use the same key for different parts, or two keys for one part.
+export function numberErrors(states, tops, partOf = (s, key) => key) {
   const taken = new Set();
   const list = [];
-  states.forEach((s, file) => {
+  states.forEach((s, order) => {
+    const top = (k) => tops.get(partOf(s, k));
     if (s.group !== 'errors') return;
-    const keys = keysOf(s).filter((k) => tops.has(k));
+    const keys = keysOf(s).filter((k) => tops.has(partOf(s, k)));
     if (!keys.length) return;
-    const waits = keys.some((k) => taken.has(k));
-    if (!waits) for (const k of keys) taken.add(k);
-    const anchor = keys.reduce((a, k) => (tops.get(k) < tops.get(a) ? k : a));
-    list.push({ id: s.id, file, anchor, keys, waits, top: tops.get(anchor) });
+    const waits = keys.some((k) => taken.has(partOf(s, k)));
+    if (!waits) for (const k of keys) taken.add(partOf(s, k));
+    const anchor = keys.reduce((a, k) => (top(k) < top(a) ? k : a));
+    list.push({ id: s.id, order, anchor, keys, waits, top: top(anchor) });
   });
-  list.sort((a, b) => a.top - b.top || a.file - b.file);
+  list.sort((a, b) => a.top - b.top || a.order - b.order);
   return list.map(({ id, anchor, keys, waits }, i) => ({ id, n: i + 1, anchor, keys, waits }));
 }
 
@@ -280,7 +282,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     slot.querySelector('.sreset').hidden = !applied.size;
   }
 
-  // The state button's name changes with a short fade, as the job name does in Onboarding.
+  // The state button's name changes with a short fade, as the tour name does in Onboarding.
   function setName(text) {
     const el = slot.querySelector('.sname');
     // The name it is going to have: a fade that is still running must not put an old name back.
@@ -447,7 +449,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
   // The stepper: the frame glides to the part and the card follows. A state that waited for its part takes it over.
   // The error states with a part on this page, numbered: the badge, the name and the stepper all count these.
   function errorPlan() {
-    return numberErrors(states.map((s, i) => ({ ...s, id: String(i) })), topsOfParts());
+    return numberErrors(states.map((s, i) => ({ ...s, id: String(i) })), topsOfParts(), partEl);
   }
 
   function goTo(at) {
@@ -455,7 +457,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     all.at = at;
     const p = all.plan[at];
     if (!applied.has(p.id)) {
-      for (const q of all.plan) if (q.id !== p.id && applied.has(q.id) && q.keys.some((k) => p.keys.includes(k))) undo(q.id);
+      for (const q of all.plan) if (q.id !== p.id && applied.has(q.id) && sharesPart(p, q)) undo(q.id);
       apply(byId(p.id));
     }
     markControls();
@@ -776,10 +778,13 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
   function drawMarks() {
     clearMarks();
     const byAnchor = new Map();
-    for (const p of all.plan) byAnchor.set(p.anchor, [...(byAnchor.get(p.anchor) ?? []), p]);
+    for (const p of all.plan) {
+      const part = partEl(byId(p.id), p.anchor) ?? p;
+      byAnchor.set(part, [...(byAnchor.get(part) ?? []), p]);
+    }
     let i = 0;
-    for (const [anchor, ps] of byAnchor) {
-      const el = errorPart(ps[0]) ?? partEl(byId(ps[0].id), anchor);
+    for (const ps of byAnchor.values()) {
+      const el = errorPart(ps[0]) ?? partEl(byId(ps[0].id), ps[0].anchor);
       if (!el) continue;
       const label = ps.map((p) => p.n).join(', ');
       const box = node('button', 'mk', label);
@@ -864,6 +869,12 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
     return entries.find((e) => e.spec === s.spec && e.key === key)?.el ?? null;
   }
 
+  // Two errors of All errors share a part: the same key of the same file, or keys of two files for one element.
+  function sharesPart(p, q) {
+    const [a, b] = [byId(p.id), byId(q.id)];
+    return p.keys.some((k) => q.keys.some((j) => (a.spec === b.spec && k === j) || (partEl(a, k) !== null && partEl(a, k) === partEl(b, j))));
+  }
+
   // The part that an error of All errors marks: its highest part, or, when the state hides that one, the highest
   // part that shows.
   function errorPart(p) {
@@ -915,7 +926,7 @@ export function createStates({ bar, slot, tag, setGuard, otherMode = () => false
   // The top of each part on screen, from the top of the page, for numberErrors.
   function topsOfParts() {
     const tops = new Map();
-    for (const e of realEntries()) if (e.status === 'visible') tops.set(e.key, e.el.getBoundingClientRect().top + window.scrollY);
+    for (const e of realEntries()) if (e.status === 'visible') tops.set(e.el, e.el.getBoundingClientRect().top + window.scrollY);
     return tops;
   }
 

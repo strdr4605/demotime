@@ -1,0 +1,393 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "PROPOSAL, 25 December 2026. No $id until a public URL exists. Keywords: only the subset that vscode-json-languageservice 5.3.11, 5.7.2 and 6.0.0-next.3 read in the same way. No unevaluatedProperties, $dynamicRef, $anchor, format, dependentRequired, contains. No keyword next to $ref other than description. patternErrorMessage is an editor keyword: Ajv needs strict:false or addVocabulary(['patternErrorMessage']). The schema has fixed errors only. Warnings and cross-reference rules are in the code: src/onboarding.js checkTours, src/states.js checkStates, demotime check.",
+  "title": "DemoTime screen spec",
+  "description": "One part of the notes for a page: .demotime/screens/<name>.json. Several files can have the same \"match\". The bar shows them together. Only \"match\" is necessary. Each object is closed: an unknown key is an error. Put project data in \"meta\".",
+  "type": "object",
+  "required": ["match"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "Path or URL of this schema. Editors and agents use it. The bar ignores it. \"demotime init\" writes \"../screen.schema.json\".",
+      "type": "string",
+      "examples": ["../screen.schema.json"]
+    },
+    "screen": {
+      "description": "The name of this file. Default: the file name without \".json\". If present, it must be equal to the file name (check rule screen/name). Tour steps in other files use this name.",
+      "$ref": "#/$defs/name"
+    },
+    "title": {
+      "description": "The name of the page in the bar. Default: the screen name. Keep it below 40 characters (lint). One file of a page is sufficient. If more files have it, the text must be the same (check rule route/title).",
+      "type": "string",
+      "pattern": "\\S",
+      "patternErrorMessage": "The text must not be empty.",
+      "examples": ["New item"]
+    },
+    "description": {
+      "description": "Free text about the screen for people and agents: how to get there, which seed data it needs. The bar does not show it.",
+      "type": "string",
+      "pattern": "\\S",
+      "patternErrorMessage": "The text must not be empty."
+    },
+    "match": {
+      "description": "The URL path of the page. It starts with \"/\". No query string, no hash. A segment \":name\" matches one path segment. A last segment \"*\" matches the rest of the path. If 2 different patterns match, the pattern with fewest parameters wins. All files with that pattern show together.",
+      "type": "string",
+      "pattern": "^/$|^/\\*$|^(/([^/?#*:\\s]+|:[A-Za-z_][A-Za-z0-9_]*))+(/\\*|/)?$",
+      "patternErrorMessage": "\"match\" must be a URL path: it starts with \"/\", has no \"?\", no \"#\" and no space. A parameter is a full segment \":name\". \"*\" can only be the last segment.",
+      "examples": ["/items", "/orders/:id", "/settings/*"]
+    },
+    "example": {
+      "description": "A real URL path of this screen. \"demotime test\" opens it. Necessary only when \"match\" has \":name\" or \"*\". Default: \"match\". It can have a query string.",
+      "type": "string",
+      "pattern": "^/[^#\\s]*$",
+      "patternErrorMessage": "\"example\" must start with \"/\" and have no \"#\" and no space.",
+      "examples": ["/orders/1042", "/items?state=empty"]
+    },
+    "skip": {
+      "description": "The reason why \"demotime test\" must not open this screen. Default: not skipped. \"demotime check\" gives a warning, so a skip does not stay for ever.",
+      "type": "string",
+      "pattern": "\\S",
+      "patternErrorMessage": "The text must not be empty.",
+      "examples": ["The page is the callback of the payment provider."]
+    },
+    "roles": {
+      "description": "The roles of the app, in the order of the card. Default: the keys of each \"permission.roles\". The app owns the role names.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "\\S", "patternErrorMessage": "The text must not be empty." },
+      "uniqueItems": true,
+      "examples": [["admin", "viewer"]]
+    },
+    "annotations": {
+      "description": "The parts of the page. The key is the stable name of the part: letters, digits, \"_\" and \"-\". Tours and states refer to it. Default: no parts. A key is unique in this file. Keep a file at 12 parts or fewer (lint).",
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/annotation" },
+      "default": {}
+    },
+    "tours": {
+      "description": "The tours of this file, in the order of the tour list. Default: no tours. A tour stays in a file with the \"match\" of the page where it starts.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/tour" },
+      "default": []
+    },
+    "states": {
+      "description": "Experimental. The ways the screen can look: errors, empty lists, loading, notices, dialogs. Default: no states.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/state" },
+      "default": []
+    },
+    "meta": {
+      "description": "Data that the project owns, for the screen.",
+      "$ref": "#/$defs/meta"
+    }
+  },
+
+  "$defs": {
+    "name": {
+      "description": "A name: letters, digits, \"_\" and \"-\". 64 characters at most.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "patternErrorMessage": "A name can have letters, digits, \"_\" and \"-\" only.",
+      "maxLength": 64
+    },
+    "id": {
+      "description": "Letters, digits and \"-\". 64 characters at most. Unique in its list (check rule). Do not change it later: the browser remembers \"Done\" by it.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+$",
+      "patternErrorMessage": "An id can have letters, digits and \"-\" only.",
+      "maxLength": 64
+    },
+    "text": {
+      "description": "Text that is not empty.",
+      "type": "string",
+      "pattern": "\\S",
+      "patternErrorMessage": "The text must not be empty."
+    },
+    "flag": {
+      "description": "Only true. To switch the change off, remove the key.",
+      "const": true
+    },
+    "status": {
+      "description": "\"verified\": a person checked the statement against the evidence. \"needs-confirmation\" (the default): a draft. Never write \"verified\" for a statement that no person checked.",
+      "enum": ["verified", "needs-confirmation"],
+      "default": "needs-confirmation"
+    },
+    "evidence": {
+      "description": "A list of references into the checkout of the app: \"path:line\" or \"path:line-line\". The path is relative to the root of the project and uses \"/\". A \"verified\" entry needs 1 or more (check rule evidence/missing). Default: no evidence.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[^\\s:/\\\\][^:\\\\]*:[1-9][0-9]*(-[1-9][0-9]*)?$",
+        "patternErrorMessage": "Evidence must be \"path:line\" or \"path:line-line\", with a relative path, for example \"src/orders/refund.js:41-58\"."
+      },
+      "uniqueItems": true,
+      "default": [],
+      "examples": [["src/orders/refund.js:41-58", "server.js:12"]]
+    },
+    "meta": {
+      "description": "Free-form data that the project owns. DemoTime does not read it, does not show it, and will never give a meaning to a key in it. Recommended keys: \"owner\" (string), \"tags\" (list of strings), \"links\" (list of { title, url }). Another tool puts its data below one key with its own name.",
+      "type": "object",
+      "additionalProperties": true,
+      "examples": [{ "owner": "team-orders", "tags": ["billing"], "links": [{ "title": "Ticket", "url": "https://tracker.example/T-1" }] }]
+    },
+
+    "annotation": {
+      "description": "One part of the page and what is known about it.",
+      "type": "object",
+      "required": ["selector", "does"],
+      "additionalProperties": false,
+      "properties": {
+        "selector": {
+          "description": "Finds the element to annotate. If more than one element agrees, the bar uses the first one and gives no warning. If no element agrees, the annotation is \"unresolved\". Prefer role=<role>[name=\"<accessible name>\"], an id or [data-testid]. Any other text is a CSS selector. Do not use generated classes or :nth-child.",
+          "type": "string",
+          "minLength": 1,
+          "if": { "pattern": "^role=" },
+          "then": {
+            "pattern": "^role=[\\w-]+\\[name=\".*\"\\]$",
+            "patternErrorMessage": "A role selector has the exact form role=<role>[name=\"<accessible name>\"]."
+          },
+          "examples": ["role=button[name=\"Back\"]", "#add", "[data-testid=refund]"]
+        },
+        "does": {
+          "description": "What the part does, in plain words. This is the statement that the presenter reads. Say \"Unknown\" for what is not known. Keep it below 240 characters (lint).",
+          "type": "string",
+          "pattern": "\\S",
+        "patternErrorMessage": "The text must not be empty."
+        },
+        "opens": {
+          "description": "What the part opens or sends to the server. Default: the card has no \"Opens\" line.",
+          "type": "string",
+          "pattern": "\\S",
+        "patternErrorMessage": "The text must not be empty."
+        },
+        "permission": { "$ref": "#/$defs/permission" },
+        "evidence": {
+          "description": "Evidence for \"does\" and \"opens\".",
+          "$ref": "#/$defs/evidence"
+        },
+        "status": {
+          "description": "Status of \"does\" and \"opens\". Default: needs-confirmation.",
+          "$ref": "#/$defs/status"
+        },
+        "skip": {
+          "description": "The reason why \"demotime test\" must not look for this part, for example a part that is in the DOM only while a dialog is open. \"demotime check\" gives a warning.",
+          "type": "string",
+          "pattern": "\\S",
+        "patternErrorMessage": "The text must not be empty."
+        },
+        "meta": {
+          "description": "Data that the project owns, for this part.",
+          "$ref": "#/$defs/meta"
+        }
+      }
+    },
+
+    "permission": {
+      "description": "Who can use the part. Give \"rule\", \"roles\" or both. Without \"permission\" the card says \"Not documented.\"",
+      "type": "object",
+      "anyOf": [{ "required": ["rule"] }, { "required": ["roles"] }],
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "description": "Who can use it, in words.",
+          "type": "string",
+          "pattern": "\\S",
+        "patternErrorMessage": "The text must not be empty."
+        },
+        "roles": {
+          "description": "One entry for each role. Each key must be in the \"roles\" of the screen, if that list is present (check rule roles/unknown).",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": { "enum": ["allowed", "denied"] },
+          "examples": [{ "admin": "allowed", "viewer": "denied" }]
+        },
+        "evidence": {
+          "description": "Evidence for the access rule.",
+          "$ref": "#/$defs/evidence"
+        },
+        "status": {
+          "description": "Status of the access rule. It is apart from the status of the annotation. Default: needs-confirmation.",
+          "$ref": "#/$defs/status"
+        }
+      }
+    },
+
+    "tour": {
+      "description": "One tour of the page, step by step.",
+      "type": "object",
+      "required": ["id", "title", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": {
+          "description": "The name of the tour. 40 characters at most.",
+          "type": "string",
+          "pattern": "\\S",
+          "patternErrorMessage": "The text must not be empty.",
+          "maxLength": 40
+        },
+        "status": {
+          "description": "Default: needs-confirmation, shown as \"Draft\". Confirm each \"press\" tab and each \"go\" link on the live page before \"verified\".",
+          "$ref": "#/$defs/status"
+        },
+        "steps": {
+          "description": "1 or more steps. At most 1 step has \"press\": true (check rule).",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/step" }
+        },
+        "meta": {
+          "description": "Data that the project owns, for this tour.",
+          "$ref": "#/$defs/meta"
+        }
+      }
+    },
+
+    "step": {
+      "description": "One step of a tour. \"go\" and \"press\": true cannot be on the same step.",
+      "type": "object",
+      "required": ["key", "short", "title"],
+      "additionalProperties": false,
+      "not": { "required": ["go", "press"], "properties": { "press": { "const": true } } },
+      "properties": {
+        "key": {
+          "description": "An annotation key of the step's screen (check rule).",
+          "$ref": "#/$defs/name"
+        },
+        "screen": {
+          "description": "The file of the step, when it is not this file. That file can be for the same page or for another page. Default: this file.",
+          "$ref": "#/$defs/name"
+        },
+        "short": {
+          "description": "The label in the bar. 12 characters at most.",
+          "type": "string",
+          "pattern": "\\S",
+          "patternErrorMessage": "The text must not be empty.",
+          "maxLength": 12
+        },
+        "title": {
+          "description": "The instruction on the card. 60 characters at most.",
+          "type": "string",
+          "pattern": "\\S",
+          "patternErrorMessage": "The text must not be empty.",
+          "maxLength": 60
+        },
+        "text": {
+          "description": "More words on the card. Default: the \"does\" of the annotation.",
+          "type": "string",
+          "pattern": "\\S",
+        "patternErrorMessage": "The text must not be empty."
+        },
+        "press": {
+          "description": "true on the tab step only: the guided tour can open the tab. Default: false.",
+          "type": "boolean",
+          "default": false
+        },
+        "go": {
+          "description": "On the last step of a page, when the next step is on another page: \"link\" (the part is a plain link) or \"send\" (the part sends a form). Not permitted on other steps (check rule).",
+          "enum": ["link", "send"]
+        }
+      }
+    },
+
+    "state": {
+      "description": "One way the screen can look. The bar simulates it in this browser tab only.",
+      "type": "object",
+      "required": ["id", "group", "title", "when", "changes"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "group": {
+          "description": "The group in the state list.",
+          "enum": ["errors", "empty", "loading", "notices", "dialogs"]
+        },
+        "title": {
+          "description": "The name of the state. 40 characters at most.",
+          "type": "string",
+          "pattern": "\\S",
+          "patternErrorMessage": "The text must not be empty.",
+          "maxLength": 40
+        },
+        "when": {
+          "description": "When the real app shows this state, in plain words. 80 characters at most.",
+          "type": "string",
+          "pattern": "\\S",
+          "patternErrorMessage": "The text must not be empty.",
+          "maxLength": 80
+        },
+        "status": {
+          "description": "Default: needs-confirmation, shown as \"Draft\".",
+          "$ref": "#/$defs/status"
+        },
+        "evidence": {
+          "description": "Evidence that the app has this state.",
+          "$ref": "#/$defs/evidence"
+        },
+        "changes": {
+          "description": "1 or more changes.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/change" }
+        },
+        "meta": {
+          "description": "Data that the project owns, for this state.",
+          "$ref": "#/$defs/meta"
+        }
+      }
+    },
+
+    "change": {
+      "description": "One part (\"key\") and what changes on it. Give 1 or more change kinds. Only a change that has \"dialog\" and no other kind can be without \"key\".",
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["invalid"] },
+        { "required": ["message"] },
+        { "required": ["banner"] },
+        { "required": ["show"] },
+        { "required": ["hide"] },
+        { "required": ["text"] },
+        { "required": ["disabled"] },
+        { "required": ["loading"] },
+        { "required": ["empty"] },
+        { "required": ["dialog"] }
+      ],
+      "if": { "not": { "required": ["key"] } },
+      "then": { "required": ["dialog"], "maxProperties": 1 },
+      "properties": {
+        "key": {
+          "description": "An annotation key of this file (check rule).",
+          "$ref": "#/$defs/name"
+        },
+        "invalid": { "description": "Marks the field as not valid.", "$ref": "#/$defs/flag" },
+        "message": { "description": "The message below the field.", "$ref": "#/$defs/text" },
+        "banner": {
+          "description": "A banner at the part.",
+          "type": "object",
+          "required": ["tone", "text"],
+          "additionalProperties": false,
+          "properties": {
+            "tone": { "enum": ["danger", "info"] },
+            "text": { "$ref": "#/$defs/text" }
+          }
+        },
+        "show": { "description": "Shows a part that the page hides.", "$ref": "#/$defs/flag" },
+        "hide": { "description": "Hides the part.", "$ref": "#/$defs/flag" },
+        "text": { "description": "Replaces the text of the part.", "$ref": "#/$defs/text" },
+        "disabled": { "description": "Disables the part.", "$ref": "#/$defs/flag" },
+        "loading": { "description": "Puts a loading cover on the part.", "$ref": "#/$defs/flag" },
+        "empty": { "description": "Replaces the content of the part with this empty-list text.", "$ref": "#/$defs/text" },
+        "dialog": {
+          "description": "A dialog over the page. It needs no \"key\".",
+          "type": "object",
+          "required": ["title", "text"],
+          "additionalProperties": false,
+          "properties": {
+            "title": { "$ref": "#/$defs/text" },
+            "text": { "$ref": "#/$defs/text" }
+          }
+        }
+      }
+    }
+  }
+}

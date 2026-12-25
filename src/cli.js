@@ -1,49 +1,12 @@
 #!/usr/bin/env node
-import path from 'node:path';
-import { parseArgs } from 'node:util';
-import { createProxy } from './proxy.js';
+// The bin. Old Node versions must be able to read this file: no static import of project files, and no new syntax.
+const [major, minor] = process.versions.node.split('.').map(Number);
 
-let values;
-
-// A bare --demo (without the URL) stops here: the proxy does not start.
-try {
-  ({ values } = parseArgs({
-    options: {
-      target: { type: 'string' },
-      port: { type: 'string', default: '4400' },
-      specs: { type: 'string', default: '.demotime' },
-      // Only for an app that holds fictional data (demo mode): a guided tour may let you send a form. The value must be the --target URL.
-      demo: { type: 'string' },
-    },
-  }));
-} catch (err) {
-  fail(err);
+if (major < 22 || (major === 22 && minor < 1)) {
+  console.error(`demotime: Node.js 22.1 or newer is necessary. This is ${process.version} (${process.execPath}).`);
+  process.exit(3);
 }
 
-if (!values.target) {
-  console.error('usage: demotime --target http://localhost:<port> [--port 4400] [--specs ./.demotime] [--demo <the --target URL>]');
-  process.exit(1);
-}
+const { main } = await import('./cli/main.js');
 
-const specs = path.resolve(values.specs);
-const port = Number(values.port);
-
-let server;
-
-try {
-  server = createProxy({ target: values.target, specs, demo: values.demo });
-} catch (err) {
-  fail(err);
-}
-
-server.on('error', fail);
-
-// Listen on loopback only: the proxy removes cookie protections, so it must not be reachable from the network.
-server.listen(port, '127.0.0.1', () => {
-  console.log(`demotime: http://localhost:${port} -> ${values.target} (specs: ${specs})${values.demo !== undefined ? ' (demo mode: a tour may let you send a form)' : ''}`);
-});
-
-function fail(err) {
-  console.error(`demotime: ${err.message}`);
-  process.exit(1);
-}
+process.exitCode = await main(process.argv.slice(2));

@@ -5,9 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
 import { after, before, test } from 'node:test';
 import { createProxy } from '../src/proxy.js';
-import { listen } from './fixture-server.js';
+import { fixtureUpstream, listen } from './fixture-server.js';
 
 const TAG = '<script type="module" src="/__demotime/bar.js"></script>';
 const JSON_BYTES = Buffer.from('{"name":"Müller","sum":1.50}\n');
@@ -160,8 +161,8 @@ test('target with a path is refused', () => {
   assert.throws(() => createProxy({ target: 'http://localhost:1/app', specs: '.' }), /must not have a path/);
 });
 
-test('own files: the three bar modules, screen list, screen; nothing else from src/, no path traversal', async () => {
-  for (const name of ['bar.js', 'motion.js', 'onboarding.js', 'states.js']) {
+test('own files: the bar modules, screen list, screen; nothing else from src/, no path traversal', async () => {
+  for (const name of ['bar.js', 'match.js', 'motion.js', 'onboarding.js', 'states.js']) {
     const res = await fetch(`${base}/__demotime/${name}`);
     assert.equal(res.status, 200, name);
     assert.equal(res.headers.get('content-type'), 'text/javascript', name);
@@ -174,6 +175,56 @@ test('own files: the three bar modules, screen list, screen; nothing else from s
   assert.deepEqual(await (await fetch(`${base}/__demotime/screens/login.json`)).json(), { screen: 'login' });
   assert.equal((await fetch(`${base}/__demotime/screens/..%2fpackage.json`)).status, 404);
 });
+
+test('a CSP in a <meta> tag: the bar loads and runs, the page keeps its other tags', async (t) => {
+  const app = await strictApp(t);
+  const html = await (await fetch(`${app}/csp`)).text();
+  assert.ok(html.includes('<meta charset="utf-8">'));
+  assert.ok(html.includes('<meta name="description" content="A page with a Content-Security-Policy">'));
+
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(`${app}/csp`);
+  await page.locator('demotime-bar .pill').click({ timeout: 5000 });
+  await page.locator('demotime-bar .summary', { hasText: '1 inspectable' }).waitFor({ timeout: 5000 });
+  assert.equal(await page.locator('demotime-bar').evaluate((el) => getComputedStyle(el).position), 'fixed');
+  assert.equal(await page.evaluate(() => window.pageScript), true);
+});
+
+test('POST with an Origin check: a form of the proxied page passes, a foreign origin does not', async (t) => {
+  const app = await strictApp(t);
+  const post = (origin) => fetch(`${app}/origin`, { method: 'POST', headers: { origin }, body: 'amount=3' });
+
+  const own = await post(app);
+  assert.equal(own.status, 200);
+  assert.equal(await own.text(), 'saved amount=3');
+
+  // The proxy must not make a request of another site look like one of the app.
+  for (const origin of ['http://evil.example', 'null', `${app}.evil.example`, app.replace('http:', 'https:')]) {
+    assert.equal((await post(origin)).status, 403, origin);
+  }
+});
+
+// The shared fixture app (see fixture-server.js) behind its own proxy, with a spec for /csp.
+async function strictApp(t) {
+  const specs = await mkdtemp(path.join(os.tmpdir(), 'demotime-'));
+  await mkdir(path.join(specs, 'screens'));
+  await writeFile(
+    path.join(specs, 'screens', 'csp.json'),
+    JSON.stringify({ screen: 'csp', match: '/csp', annotations: { save: { selector: '#save', does: 'Saves the order.' } } }),
+  );
+
+  const app = fixtureUpstream();
+  const own = createProxy({ target: await listen(app), specs });
+  t.after(() => {
+    for (const server of [own, app]) {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+  return listen(own);
+}
 
 function fixture(req, res) {
   received = { acceptEncoding: req.headers['accept-encoding'] };

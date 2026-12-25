@@ -1,4 +1,5 @@
 {
+  "$schema": "../screen.schema.json",
   "screen": "items",
   "title": "Items",
   "match": "/items",
