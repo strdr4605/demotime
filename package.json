@@ -1,6 +1,6 @@
 {
   "name": "@strdr4605/demotime",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Notes with sources on a running web app: a local proxy, a dev bar, and a checker for the notes.",
   "keywords": [
     "demo",
