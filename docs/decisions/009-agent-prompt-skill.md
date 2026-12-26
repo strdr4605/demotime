@@ -39,3 +39,19 @@
 - The fallback is `npx @strdr4605/demotime@latest skill`. It prints the skill of the last release.
 - The published version 0.2.0 has the old skill text, without the section "Update notes after a change". The daily prompt and the fallback need the next release to give the new text.
 - Alternative: `https://unpkg.com/@strdr4605/demotime@latest/skills/demotime/SKILL.md` returned 200 on 26 December 2026. It also works with a private repository, but it needs a publish, and `@latest` follows the releases. The decision stays: the raw GitHub URL.
+
+## Changed after the first live run, 26 December 2026
+
+First result for AP15: 1 run, Claude Code, a Yarn 4 project. Setup good, notes good, tour bad: its titles told the person to click parts that Onboarding blocks.
+
+1. Tour titles: a step title explains the part. It does not tell the person to click. For a `press` or `go` step, it says what opens. A step must not need the result of an earlier step.
+2. Topic: the agent prefers the most recent commit that adds something that a user sees. A bug fix is the second choice. At least 1 note must be on the page at first load, without data.
+3. Port: the agent starts `demotime serve` on the port of `config.json`. It uses `--port 0` only if that port is in use, because each port has its own localStorage and IndexedDB.
+4. Browser test: if a browser tool or Playwright is there, the agent opens the page and goes through the tour before the report. A tour can be `verified` only after that. The agent installs nothing for this test.
+5. `demotime init` prints the install command for the package manager of the nearest lockfile, with `@latest` and an exact version (AP6). If `package.json` has the package, it prints no install command.
+
+Skipped:
+
+- To show `description` in the bar. The schema documents that it is for people and agents, not for the bar.
+- To change the text "The instruction on the card" of the step `title` in the schema. Each schema change makes `schema/stale` warn in all projects. Do it with the next schema change.
+- A lint for step titles. It can only be a heuristic for English.

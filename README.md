@@ -16,7 +16,7 @@ Show me a short plan before you write the first notes.
 The [skill file](skills/demotime/SKILL.md) tells the agent to install one dev dependency and to make the `.demotime/` folder.
 Before the first notes, the agent shows a plan of 3 lines and asks "go?" one time. It does not commit.
 If the agent cannot open the URL, tell it to run `npx @strdr4605/demotime@latest skill`. This command prints the rules of the last release and writes no files.
-We did not test the prompt in a live agent session.
+The prompt had 1 live run, with Claude Code in a Yarn 4 project. The setup and the notes were correct, but the tour told the person to click blocked parts. The skill now has a rule against this. The new text had no live run yet.
 
 To set up by hand, see "Install". For the next features, see "Daily use with an agent".
 
@@ -115,6 +115,7 @@ npx demotime
 ```
 
 1. `npm i -D -E` adds DemoTime to the app, with an exact version. Commit the lock file: then all colleagues and CI use the same version and the same rules.
+   With a different package manager, use `yarn add -D -E @strdr4605/demotime@latest`, `pnpm add -D -E @strdr4605/demotime@latest` or `bun add -d -E @strdr4605/demotime@latest`.
 2. `init` makes the `.demotime/` folder with a sample screen. Set `--target` to the URL of your app.
 3. `check` checks the screen files.
 4. `demotime` without a command starts the proxy. Start your app first, then open http://localhost:4400 and use the app as usual.
@@ -168,6 +169,7 @@ jobs:
 ```
 
 Add `--strict` if a warning must also stop the build. Notes with `needs-confirmation` do not stop it.
+With a different package manager, change the 2 last lines to its install command and the script `demotime:check`, for example `yarn install --immutable` and `yarn demotime:check`.
 
 ### Optional: a Stop hook for Claude Code
 
@@ -222,7 +224,7 @@ Starts the proxy and the bar. This is the default command: `demotime` and `demot
 |---|---|
 | `--target <url>` | The URL of the app. It is necessary, unless `config.json` has `target`. |
 | `--port <n>` | The port of the proxy. The default is `port` of `config.json`, else 4400. `0` takes a free port. |
-| `--specs <dir>` | The folder that contains `screens/`. The default is the nearest `.demotime` folder, from the current folder up. |
+| `--specs <dir>` | The folder that contains `screens/`. The default is the nearest `.demotime` folder, from the current folder up. If you give `screens/` itself, the command stops with exit code 2 and shows the correct flag. |
 | `--demo <url>` | The app holds fictional data. A guided tour can then let you send a form (see "Tours across pages"). The value must be the target URL. |
 
 ### `demotime check [screen...]`
@@ -318,6 +320,7 @@ If the folder `screens/` has no screen files or does not exist, `check` gives th
 Makes the `.demotime/` folder: `config.json`, `screen.schema.json` and the sample screen `screens/home.json`.
 If the folder has screens already, `init` adds no sample.
 If the current folder has a `package.json`, `init` adds the scripts `demotime` and `demotime:check` to it. It does not change scripts that exist.
+At the end, `init` prints the next commands. The install command is for the package manager of the nearest lockfile, up to the root of the repository. It is not printed if `package.json` already has DemoTime.
 
 | Flag | Meaning |
 |---|---|
@@ -526,7 +529,7 @@ Annotation keys, tour IDs and state IDs are unique in the file. 2 files can thus
       "status": "needs-confirmation",
       "steps": [
         { "key": "add", "short": "Add", "title": "Open the form for a new item", "go": "link" },
-        { "screen": "items-new", "key": "name", "short": "Name", "title": "Type the name of the item", "text": "The name is necessary." }
+        { "screen": "items-new", "key": "name", "short": "Name", "title": "The name of the new item", "text": "The name is necessary." }
       ]
     }
   ]
@@ -548,7 +551,7 @@ Annotation keys, tour IDs and state IDs are unique in the file. 2 files can thus
   - `title`: the tour name, at most 40 characters.
   - `status`: `verified`, or `needs-confirmation` (the default, shown as "Draft").
   - `steps`: at least 1. `key` is an annotation key of the same file. `short` is the label in the bar (at most 12 characters).
-    `title` is the instruction on the card (at most 60 characters). `text` is optional; without it the card uses the annotation's `does`.
+    `title` is the text on the card (at most 60 characters). It explains the part: the bar blocks clicks on the part, unless the step has `press` or `go`. `text` is optional; without it the card uses the annotation's `does`.
   - `press: true` goes on the tab step only, at most once per tour. It lets the guided tour open the tab. The tab must stay on the page
     (a link whose `href` is empty, starts with `#` or `javascript:`, or an element that is not a link and cannot send a form).
     A `<button>` counts only with `type="button"`; an `<input>`, `<select>` or `<textarea>` never counts; an element inside a
@@ -570,6 +573,7 @@ Annotation keys, tour IDs and state IDs are unique in the file. 2 files can thus
     `"text": "..."`, `"disabled": true`, `"loading": true`, `"empty": "..."`, or `"dialog": { "title": "...", "text": "..." }` (no `key`).
   - A broken rule does not stop the bar: it shows in the "unresolved" list as `state <id>`.
 - `title` is optional: the page's name in the bar, for example `"New item"`. Without it, the bar uses the screen name. If more than one file of a page has a title, the text must be the same.
+- `description` is optional: text about the screen for people and agents. The bar does not show it. Put a precondition in `does` or in the `text` of a step.
 
 ## Test
 

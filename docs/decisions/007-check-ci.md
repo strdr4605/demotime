@@ -17,3 +17,4 @@
 9. Remove the spec key `revision` at v1 freeze (P9); lock hash replaces it.
 10. No Rust, no native helper (P11).
 11. No hours estimates; WIP.
+12. (26 December 2026) `--specs` with the folder `screens/` itself is wrong use, exit code 2, in `check` and `serve`. The message shows the correct flag.

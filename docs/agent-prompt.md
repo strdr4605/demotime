@@ -6,7 +6,7 @@ This page has the two current prompts and the optional texts for a project that 
 - The decisions are in [009](decisions/009-agent-prompt-skill.md).
 - The reasons and the tests of the first draft are in the [research report](research/2026-12-25-agent-prompt.md).
 
-The prompts were not tested in a live agent session.
+The first prompt had 1 live run, with Claude Code in a Yarn 4 project. The setup and the notes were correct, but the tour told the person to click blocked parts. The skill now has a rule against this. The new text had no live run yet. The second prompt was not tested in a live agent session.
 
 ## 1. First setup
 
