@@ -1,12 +1,23 @@
 // demotime init: makes the .demotime folder in a project. It asks no questions and installs nothing.
 import path from 'node:path';
 import { copyFile, mkdir, readdir, writeFile } from 'node:fs/promises';
-import { readOptional, targetProblem } from './config.js';
+import { exists, quote, readOptional, targetProblem } from './config.js';
 import { CliError, EXIT } from './errors.js';
 import { JsonError, parseJson } from './json.js';
 
 const PACKAGE_SCHEMA = new URL('../../schema/screen.schema.json', import.meta.url);
+const PACKAGE_NAME = '@strdr4605/demotime';
 const DEFAULT_TARGET = 'http://localhost:3000';
+
+// The lockfile of each package manager, and its command for an exact dev dependency.
+const NPM_INSTALL = 'npm i -D -E';
+const INSTALLS = [
+  ['yarn.lock', 'yarn add -D -E'],
+  ['pnpm-lock.yaml', 'pnpm add -D -E'],
+  ['bun.lock', 'bun add -d -E'],
+  ['bun.lockb', 'bun add -d -E'],
+  ['package-lock.json', NPM_INSTALL],
+];
 
 const SAMPLE_SCREEN = {
   $schema: '../screen.schema.json',
@@ -67,13 +78,10 @@ export async function run(flags, _names, io) {
   if (await addSampleScreen(folder)) done.push(`wrote ${show(path.join(folder, 'screens', 'home.json'))}`);
   if (project) done.push(...(await addScripts(project, scripts)));
 
-  io.stdout.write(`${done.join('\n')}
+  const next = [`npx demotime${specsFlag}`, `npx demotime check${specsFlag}`];
+  if (!hasDemotime(project)) next.unshift(`${await findInstall(io.cwd)} ${PACKAGE_NAME}@latest`);
 
-Next:
-  npm i -D -E @strdr4605/demotime@latest
-  npx demotime${specsFlag}
-  npx demotime check${specsFlag}
-`);
+  io.stdout.write(`${done.join('\n')}\n\nNext:\n${next.map((command) => `  ${command}\n`).join('')}`);
 
   return EXIT.OK;
 }
@@ -119,6 +127,27 @@ async function addScripts({ file, text, content }, scripts) {
   ];
 }
 
+function hasDemotime(project) {
+  const { dependencies, devDependencies } = project?.content ?? {};
+  return [dependencies, devDependencies].some((list) => isObject(list) && Object.hasOwn(list, PACKAGE_NAME));
+}
+
+// The nearest lockfile tells the package manager. In a monorepo it is in the root. The search stops at the root of the repository.
+async function findInstall(cwd) {
+  let folder = path.resolve(cwd);
+
+  while (true) {
+    for (const [lockfile, command] of INSTALLS) {
+      if (await exists(path.join(folder, lockfile))) return command;
+    }
+
+    const isRepository = (await exists(path.join(folder, '.git'))) || (await exists(path.join(folder, '.jj')));
+    const parent = path.dirname(folder);
+    if (isRepository || parent === folder) return NPM_INSTALL;
+    folder = parent;
+  }
+}
+
 // Keeps the indentation, the line breaks and the end of the file, so that the diff shows only the new lines.
 function inStyleOf(text, content) {
   const indent = text.match(/^[ \t]+(?=")/m)?.[0] ?? '  ';
@@ -130,10 +159,6 @@ function inStyleOf(text, content) {
 
 function toJson(value) {
   return `${JSON.stringify(value, null, 2)}\n`;
-}
-
-function quote(text) {
-  return /^[\w./-]+$/.test(text) ? text : JSON.stringify(text);
 }
 
 // True when `folder` is `from` or one of its parents.

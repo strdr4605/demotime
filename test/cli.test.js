@@ -234,6 +234,41 @@ test('check without a specs folder gives exit code 2', async () => {
   assert.equal((await cli(['check', '--root', 'nope'], project)).code, 2);
 });
 
+test('--specs with the folder screens/ itself gives exit code 2 and the correct flag', async () => {
+  const project = await makeProject({ items: GOOD });
+  const specs = path.join(project, '.demotime');
+  const spaced = path.join(project, 'my notes', 'screens');
+  await mkdir(spaced, { recursive: true });
+
+  const cases = [
+    ['.demotime/screens', project, '.demotime'],
+    ['.demotime/screens/', project, '.demotime'],
+    [path.join(specs, 'screens'), project, '.demotime'],
+    ['screens', specs, '.'],
+    ['.', path.join(specs, 'screens'), '..'],
+    [spaced, project, '"my notes"'],
+  ];
+
+  for (const command of ['check', 'serve']) {
+    for (const [flag, cwd, hint] of cases) {
+      const stderr = `demotime: --specs needs the folder that contains screens/. Use: --specs ${hint}\n`;
+      assert.deepEqual(await cli([command, '--specs', flag], cwd), { code: 2, stdout: '', stderr }, `${command} ${flag}`);
+    }
+  }
+});
+
+test('--specs accepts a correct specs folder with the name screens', async () => {
+  const project = await makeProject({ items: GOOD });
+  await cp(path.join(project, '.demotime'), path.join(project, 'screens'), { recursive: true });
+  assert.equal((await cli(['check', '--specs', 'screens'], project)).code, 0);
+
+  // Only config.json: a clone of a project with 0 screens.
+  await rm(path.join(project, 'screens', 'screens'), { recursive: true });
+  await writeFile(path.join(project, 'screens', 'config.json'), '{ "target": "http://localhost:1" }');
+  assert.match((await cli(['check', '--specs', 'screens'], project)).stdout, /screens\/empty/);
+  assert.equal((await serveOnce(['--specs', 'screens', '--port', '0'], project)).code, 0);
+});
+
 test('check reports a file that is not JSON, with the position', async () => {
   const cases = [
     ['{\n  "match": "/items"\n  "title": "Items"\n}', '3:3', 'expected "," or "}"'],
@@ -607,6 +642,22 @@ test('the sample screen of the skill file passes check --strict', async () => {
   assert.equal(code, 0, stdout);
 });
 
+test('the samples of the skill file and the README have no step title that tells the person to do a blocked click', async () => {
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+
+  for (const text of [SKILL, readme]) {
+    const samples = [...text.matchAll(/```json\n(\{[^]*?)```/g)].map((match) => JSON.parse(match[1]));
+    const steps = samples.flatMap((sample) => sample.tours ?? []).flatMap((tour) => tour.steps);
+
+    assert.ok(steps.length > 0);
+    for (const step of steps) assert.ok(step.press || step.go || !/^(Click|Open|Press|Type)\b/.test(step.title), step.title);
+  }
+});
+
+test('the skill file starts serve on the port of config.json first', () => {
+  assert.equal(SKILL.match(/^\d\. Start `(demotime serve[^`]*)`/m)[1], 'demotime serve');
+});
+
 // init
 
 test('init, then check: 0 problems and the 2 scripts', async () => {
@@ -630,6 +681,57 @@ test('init, then check: 0 problems and the 2 scripts', async () => {
     stdout: '1 screen, 1 annotation (0 verified, 1 needs-confirmation), 0 errors, 0 warnings\n',
     stderr: '',
   });
+});
+
+test('init prints the install command for the lockfile, equal to the skill file and the README', async () => {
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const cases = [
+    ['yarn.lock', 'yarn add -D -E'],
+    ['pnpm-lock.yaml', 'pnpm add -D -E'],
+    ['bun.lock', 'bun add -d -E'],
+    ['bun.lockb', 'bun add -d -E'],
+    ['package-lock.json', 'npm i -D -E'],
+    [undefined, 'npm i -D -E'],
+  ];
+
+  for (const [lockfile, command] of cases) {
+    const cwd = await tempFolder();
+    await mkdir(path.join(cwd, '.git'));
+    if (lockfile) await writeFile(path.join(cwd, lockfile), '');
+
+    const install = `${command} @strdr4605/demotime@latest`;
+    assert.equal(nextSteps(await cli(['init'], cwd)), `  ${install}\n  npx demotime\n  npx demotime check\n`, lockfile);
+    for (const text of [SKILL, readme]) assert.ok(text.includes(install), install);
+  }
+});
+
+test('init uses the nearest lockfile, and does not look above the repository', async () => {
+  for (const marker of ['.git', '.jj']) {
+    const outside = await tempFolder();
+    const root = path.join(outside, 'repo');
+    const app = path.join(root, 'apps', 'web');
+    await mkdir(app, { recursive: true });
+    await writeFile(path.join(outside, 'yarn.lock'), '');
+    // In a git worktree, .git is a file.
+    await writeFile(path.join(root, marker), '');
+
+    assert.match(nextSteps(await cli(['init'], app)), /^ {2}npm i /, 'the lockfile above the repository does not count');
+
+    await writeFile(path.join(root, 'pnpm-lock.yaml'), '');
+    assert.match(nextSteps(await cli(['init', '--force'], app)), /^ {2}pnpm add /, 'the root of the monorepo');
+
+    await writeFile(path.join(app, 'package-lock.json'), '');
+    assert.match(nextSteps(await cli(['init', '--force'], app)), /^ {2}npm i /, 'the nearest lockfile wins');
+  }
+});
+
+test('init prints no install command when package.json has the package', async () => {
+  for (const list of ['dependencies', 'devDependencies']) {
+    const cwd = await tempFolder();
+    await writeFile(path.join(cwd, 'package.json'), JSON.stringify({ [list]: { [PACKAGE.name]: '0.2.1' } }));
+
+    assert.equal(nextSteps(await cli(['init'], cwd)), '  npx demotime\n  npx demotime check\n', list);
+  }
 });
 
 test('init works without a package.json and has a default target', async () => {
@@ -693,6 +795,11 @@ async function cli(argv, cwd = os.tmpdir()) {
   const code = await main(argv, { cwd, stdout: collector(out, 'stdout'), stderr: collector(out, 'stderr') });
 
   return { code, ...out };
+}
+
+// The commands that `init` prints below "Next:".
+function nextSteps({ stdout }) {
+  return stdout.split('\nNext:\n')[1];
 }
 
 // Starts `serve`, waits for its first line, then stops it.

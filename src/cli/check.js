@@ -3,9 +3,9 @@
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { access, readdir, readFile, realpath } from 'node:fs/promises';
+import { readdir, readFile, realpath } from 'node:fs/promises';
 import { checkRoutes, checkScreen, locate, pagesOf } from '../spec/rules.js';
-import { findSpecs, isFolder, readConfig, readOptional } from './config.js';
+import { exists, findSpecs, isFolder, readConfig, readOptional } from './config.js';
 import { CliError, EXIT } from './errors.js';
 import { JsonError, parseJson } from './json.js';
 
@@ -93,10 +93,6 @@ async function loadScreens(specs) {
   const files = entries.filter((entry) => entry.name.endsWith('.json') && !entry.isDirectory()).map((entry) => entry.name);
 
   return Promise.all(files.sort().map((file) => loadScreen(path.join(folder, file))));
-}
-
-async function exists(file) {
-  return access(file).then(() => true, () => false);
 }
 
 async function loadScreen(file) {

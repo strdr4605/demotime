@@ -1,6 +1,6 @@
 // Finds the .demotime folder and reads its config.json.
 import path from 'node:path';
-import { readFile, stat } from 'node:fs/promises';
+import { access, readFile, stat } from 'node:fs/promises';
 import { locate } from '../spec/rules.js';
 import { CliError, EXIT } from './errors.js';
 import { JsonError, parseJson } from './json.js';
@@ -26,7 +26,7 @@ const KEYS = {
  * @returns {Promise<string | undefined>} an absolute path
  */
 export async function findSpecs(flag, cwd) {
-  if (flag !== undefined) return path.resolve(cwd, flag);
+  if (flag !== undefined) return readSpecsFlag(flag, cwd);
 
   let folder = path.resolve(cwd);
 
@@ -90,6 +90,14 @@ export async function isFolder(folder) {
 }
 
 /**
+ * @param {string} file
+ * @returns {Promise<boolean>}
+ */
+export async function exists(file) {
+  return access(file).then(() => true, () => false);
+}
+
+/**
  * The text of a file, or nothing when the file does not exist.
  * @param {string} file
  * @returns {Promise<string | undefined>}
@@ -101,6 +109,28 @@ export async function readOptional(file) {
     if (err.code === 'ENOENT') return undefined;
     throw err;
   }
+}
+
+/**
+ * A path as one word of a command.
+ * @param {string} text
+ * @returns {string}
+ */
+export function quote(text) {
+  return /^[\w./-]+$/.test(text) ? text : JSON.stringify(text);
+}
+
+// A frequent error: the flag names screens/, not the folder that contains it.
+async function readSpecsFlag(flag, cwd) {
+  const specs = path.resolve(cwd, flag);
+  const isScreens = path.basename(specs) === 'screens' && (await isFolder(specs));
+
+  if (isScreens && !(await isFolder(path.join(specs, 'screens'))) && !(await exists(path.join(specs, 'config.json')))) {
+    const parent = path.relative(cwd, path.dirname(specs)) || '.';
+    throw new CliError(`--specs needs the folder that contains screens/. Use: --specs ${quote(parent)}`, EXIT.WRONG_USE);
+  }
+
+  return specs;
 }
 
 // The same guard as in the proxy. Without "target" in the file, the proxy compares "demo" with --target.
