@@ -568,6 +568,17 @@ test('the skill file has a correct frontmatter, fewer than 200 lines, and is in 
   assert.ok(PACKAGE.files.includes('skills/'));
 });
 
+test('the first prompt of the README is short and points to the skill file on master', async () => {
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  const [, prompt] = readme.match(/```text\n([^]*?)\n```/);
+  const url = 'https://raw.githubusercontent.com/strdr4605/demotime/master/skills/demotime/SKILL.md';
+
+  assert.ok([3, 4].includes(prompt.split('\n').length), '3 or 4 lines');
+  assert.ok(prompt.includes(url));
+  await access(new URL(`../${url.split('/master/')[1]}`, import.meta.url));
+  assert.doesNotMatch(prompt, /\bjj\b|\bgit\b|\d+\.\d+|@latest/i, 'no version control tool and no version');
+});
+
 test('the skill file names only commands, flags and rules that exist', async () => {
   const [help, checkHelp, initHelp] = await Promise.all([['--help'], ['check', '--help'], ['init', '--help']].map(async (argv) => (await cli(argv)).stdout));
   const known = help + checkHelp + initHelp;
