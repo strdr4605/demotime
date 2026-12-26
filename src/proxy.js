@@ -21,20 +21,22 @@ const DECODERS = {
 
 // `demo`: the URL of the target app when it holds fictional data (demo mode), or nothing. The bar then lets a guided tour's person send a form.
 // The URL must be the target. Thus a copied command with only a changed --target cannot open the guard on another stack.
-export function createProxy({ target, specs, demo }) {
+// `iconOnly`: the bar shows its pill without the name.
+export function createProxy({ target, specs, demo, iconOnly = false }) {
   const upstream = new URL(target);
   if (upstream.protocol !== 'http:') throw new Error(`--target must be an http:// URL, got ${target}`);
   if (upstream.pathname !== '/') throw new Error(`--target must not have a path, got ${target}`);
   if (demo !== undefined && !isSameStack(demo, upstream)) throw new Error(`--demo must be the same URL as --target, got --demo ${demo} --target ${target}`);
 
-  const isDemo = demo !== undefined;
+  // What the bar gets as config.json.
+  const settings = { demo: demo !== undefined, iconOnly };
 
   // net and http want an IPv6 literal without brackets.
   upstream.address = upstream.hostname.replace(/^\[|\]$/g, '');
 
   const server = http.createServer((req, res) => {
     if (!LOCAL_HOST.test(req.headers.host ?? '')) return send(res, 403, 'text/plain', 'demotime: bad host\n');
-    if (req.url.startsWith('/__demotime/')) return serveOwn(req, res, specs, isDemo);
+    if (req.url.startsWith('/__demotime/')) return serveOwn(req, res, specs, settings);
     forward(req, res, upstream);
   });
 
@@ -173,14 +175,14 @@ function isSameStack(demo, upstream) {
   return URL.canParse(demo) && new URL(demo).origin === upstream.origin;
 }
 
-async function serveOwn(req, res, specs, demo) {
+async function serveOwn(req, res, specs, settings) {
   const { pathname } = new URL(req.url, 'http://local');
   const screen = pathname.match(/^\/__demotime\/screens\/([\w-]+)\.json$/)?.[1];
 
   try {
     const file = OWN_FILES.get(pathname);
     if (file) return send(res, 200, 'text/javascript', await readFile(file));
-    if (pathname === '/__demotime/config.json') return send(res, 200, 'application/json', JSON.stringify({ demo }));
+    if (pathname === '/__demotime/config.json') return send(res, 200, 'application/json', JSON.stringify(settings));
     if (pathname === '/__demotime/screens.json') return send(res, 200, 'application/json', JSON.stringify(await listScreens(specs)));
     if (screen) return send(res, 200, 'application/json', await readFile(path.join(specs, 'screens', `${screen}.json`)));
     send(res, 404, 'text/plain', 'demotime: not found\n');

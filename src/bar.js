@@ -102,7 +102,7 @@ function start() {
   // The open modal dialogs of the page, in the order in which they were opened.
   let modals = [];
 
-  const { host, bar, pill, modes, inspectButton, onboardingButton, statesButton, simTag, summary, unresolved, slot, statesSlot, card, ring, boxes } = mount();
+  const { host, bar, pill, name, modes, inspectButton, onboardingButton, statesButton, simTag, summary, unresolved, slot, statesSlot, card, ring, boxes } = mount();
   const modeButtons = { inspect: inspectButton, onboarding: onboardingButton, states: statesButton };
   const onboarding = createOnboarding({ bar, slot, modeButton: onboardingButton, setGuard, icon, esc, roleChip, isDemo: () => demo, follow, screensOf: (path) => filesFor(allSpecs, path).map((spec) => spec.screen) });
   const states = createStates({ bar, slot: statesSlot, tag: simTag, setGuard, otherMode: () => mode === 'onboarding', follow, icon, esc });
@@ -444,7 +444,7 @@ function start() {
   // --- Spec loading and element status ---
 
   async function loadSpecs() {
-    const [names, config] = await Promise.all([getJson('/__demotime/screens.json'), getJson('/__demotime/config.json').catch(() => ({}))]);
+    const [names, config] = await Promise.all([getJson('/__demotime/screens.json'), loadConfig()]);
     demo = config.demo === true;
     const specs = await Promise.all(
       names.map((name) =>
@@ -474,6 +474,17 @@ function start() {
         return skipSpec(spec.screen, err);
       }
     });
+  }
+
+  // The name on the pill does not wait for the specs: it must also show when they do not load.
+  async function loadConfig() {
+    const config = await getJson('/__demotime/config.json').catch(() => ({}));
+    name.classList.remove('waiting');
+    if (config.iconOnly === true) {
+      name.hidden = true;
+      pill.title = 'DemoTime';
+    }
+    return config;
   }
 
   // The spec with safe values in the fields that the bar reads without a check. `demotime check` reports bad values.
@@ -1192,7 +1203,7 @@ function start() {
       <div class="ring" hidden></div>
       <div class="card" role="status" hidden></div>
       <div class="bar" dir="ltr" role="region" aria-label="DemoTime">
-        <button class="pill" aria-expanded="false"><span class="mark">${icon('target')}</span>DemoTime${icon('chevron', 'chev')}</button>
+        <button class="pill" aria-label="DemoTime" aria-expanded="false"><span class="mark">${icon('target')}</span><span class="name waiting">DemoTime</span>${icon('chevron', 'chev')}</button>
         <div class="modes" role="radiogroup" aria-label="Mode" hidden>
           <span class="thumb" aria-hidden="true"></span>
           <button role="radio" aria-checked="false" data-mode="inspect">${icon('cursor')}Inspect</button>
@@ -1213,6 +1224,7 @@ function start() {
       host,
       bar: $('.bar'),
       pill: $('.pill'),
+      name: $('.name'),
       modes: $('.modes'),
       inspectButton: $('[data-mode="inspect"]'),
       onboardingButton: $('[data-mode="onboarding"]'),
@@ -1285,6 +1297,8 @@ function start() {
   .pill { padding: 3px 8px 3px 4px; font-weight: 600; transition: background-color 0.15s, transform 0.12s; }
   .pill:hover { background: var(--wash); }
   .pill:active { transform: scale(0.96); }
+  /* Until the config tells if the name shows. */
+  .name.waiting { visibility: hidden; }
   .mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: var(--accent); color: #fff; }
   .mark svg { width: 14px; height: 14px; stroke-width: 1.7; }
   .pill .chev { width: 14px; height: 14px; color: var(--quiet); transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }

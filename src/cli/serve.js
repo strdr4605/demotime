@@ -43,7 +43,7 @@ export async function run(flags, _names, io) {
   const problem = targetProblem(target);
   if (problem) throw new CliError(`--target ${problem}`, EXIT.WRONG_USE);
 
-  const server = makeProxy({ target, specs, demo });
+  const server = makeProxy({ target, specs, demo, iconOnly: config.iconOnly });
 
   return listen(server, port, io, (realPort) => {
     const mode = demo === undefined ? '' : ' (demo mode: a tour may let you send a form)';

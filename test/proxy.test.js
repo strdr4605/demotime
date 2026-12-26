@@ -282,14 +282,24 @@ test('the demo option must name the target: another URL or a bare flag refuses t
 });
 
 test('config.json: demo is false by default and true with the demo option', async () => {
-  assert.deepEqual(await (await fetch(`${base}/__demotime/config.json`)).json(), { demo: false });
+  assert.deepEqual(await (await fetch(`${base}/__demotime/config.json`)).json(), { demo: false, iconOnly: false });
   const demoProxy = createProxy({ target: base, specs: os.tmpdir(), demo: base });
   const demoBase = await listen(demoProxy);
   try {
     const res = await fetch(`${demoBase}/__demotime/config.json`);
     assert.equal(res.headers.get('content-type'), 'application/json');
-    assert.deepEqual(await res.json(), { demo: true });
+    assert.deepEqual(await res.json(), { demo: true, iconOnly: false });
   } finally {
     demoProxy.close();
+  }
+});
+
+test('config.json: iconOnly is true with the iconOnly option', async () => {
+  const iconProxy = createProxy({ target: base, specs: os.tmpdir(), iconOnly: true });
+  const iconBase = await listen(iconProxy);
+  try {
+    assert.deepEqual(await (await fetch(`${iconBase}/__demotime/config.json`)).json(), { demo: false, iconOnly: true });
+  } finally {
+    iconProxy.close();
   }
 });

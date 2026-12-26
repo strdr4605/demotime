@@ -411,6 +411,7 @@ npx @strdr4605/demotime@latest skill
 | `port` | The port of the proxy, from 1 to 65535. |
 | `demo` | As `--demo`. It must be equal to `target`. |
 | `root` | The checkout of the app, relative to the folder of `config.json`. The default is `..`. |
+| `iconOnly` | `true` hides the name "DemoTime" on the pill: only the icon and the chevron show. The accessible name stays. The default is `false`. |
 
 An unknown key is an error: the command stops with exit code 2. Only `$schema` is also permitted.
 

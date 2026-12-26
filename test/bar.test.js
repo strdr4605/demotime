@@ -287,7 +287,82 @@ test('All errors counts both files, also with the same key, and Normal gives the
   assert.equal(await p.page.evaluate(() => document.body.innerHTML), before);
 });
 
+// --- The name on the pill
+
+test('the pill shows the icon, the name and the chevron by default', async (t) => {
+  const p = await openCollapsed(t);
+  await p.locator('.name').waitFor();
+  assert.equal(await p.text('.name'), 'DemoTime');
+  assert.equal(await p.locator('.pill').getAttribute('title'), null);
+  await assertPill(p);
+});
+
+test('"iconOnly" hides the name: the accessible name stays, and a click opens and collapses the bar', async (t) => {
+  const p = await openCollapsed(t, { iconOnly: true });
+  await p.locator('.pill[title="DemoTime"]').waitFor();
+  assert.equal(await p.locator('.name').isVisible(), false);
+  await assertPill(p);
+
+  await p.locator('.pill').click();
+  await p.locator('.modes').waitFor();
+  assert.equal(await p.locator('.pill').getAttribute('aria-expanded'), 'true');
+  assert.equal(await p.locator('.name').isVisible(), false);
+
+  await p.locator('.pill').click();
+  await p.locator('.modes').waitFor({ state: 'hidden' });
+  assert.equal(await p.locator('.pill').getAttribute('aria-expanded'), 'false');
+});
+
+test('the name does not show before the config arrives', async (t) => {
+  for (const iconOnly of [false, true]) {
+    let release;
+    const released = new Promise((resolve) => (release = resolve));
+    const p = await openCollapsed(t, { iconOnly, routes: { 'config.json': (r) => released.then(() => r.continue()) } });
+
+    assert.equal(await p.locator('.name').count(), 1);
+    assert.equal(await p.locator('.name').isVisible(), false);
+    await assertPill(p);
+
+    release();
+    await p.locator(iconOnly ? '.pill[title="DemoTime"]' : '.name').waitFor();
+    assert.equal(await p.locator('.name').isVisible(), !iconOnly);
+  }
+});
+
+test('the name shows when config.json or screens.json fails', async (t) => {
+  for (const file of ['config.json', 'screens.json']) {
+    const p = await openCollapsed(t, { routes: { [file]: (r) => r.fulfill({ status: 500 }) } });
+    await p.locator('.name').waitFor();
+    assert.equal(await p.locator('.pill').getAttribute('title'), null, file);
+  }
+});
+
 // --- Helpers
+
+// A new page behind its own proxy, with the bar collapsed. `routes`: file name below /__demotime/ to a Playwright route handler.
+async function openCollapsed(t, { iconOnly, routes = {} } = {}) {
+  const own = createProxy({ target, specs: FIXTURE.pathname, iconOnly });
+  const tab = await browser.newPage();
+  t.after(async () => {
+    await tab.close();
+    own.close();
+  });
+
+  for (const [file, handler] of Object.entries(routes)) await tab.route(`**/__demotime/${file}`, handler);
+  await tab.goto(`${await listen(own)}/demo`);
+
+  const locator = (selector) => tab.locator(`demotime-bar ${selector}`);
+  await locator('.pill').waitFor();
+  return { page: tab, locator, text: (selector) => locator(selector).textContent() };
+}
+
+// The icon and the chevron show, and the button and the region have the accessible name "DemoTime".
+async function assertPill(p) {
+  assert.equal(await p.locator('.pill .mark').isVisible(), true);
+  assert.equal(await p.locator('.pill .chev').isVisible(), true);
+  assert.equal(await p.locator('.pill').getAttribute('aria-label'), 'DemoTime');
+  for (const role of ['button', 'region']) assert.equal(await p.page.getByRole(role, { name: 'DemoTime', exact: true }).count(), 1, role);
+}
 
 // A new page behind its own proxy, with the bar open. `files`: file name (without .json) to spec, or to raw text.
 async function openWith(t, files, pathname) {

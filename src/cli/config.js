@@ -6,7 +6,7 @@ import { CliError, EXIT } from './errors.js';
 import { JsonError, parseJson } from './json.js';
 
 /**
- * @typedef {{ version?: 1, target?: string, port?: number, demo?: string, root?: string }} Config
+ * @typedef {{ version?: 1, target?: string, port?: number, demo?: string, root?: string, iconOnly?: boolean }} Config
  */
 
 // Each known key and its rule. A rule gives the end of the sentence `"<key>" ...`, or nothing when the value is good.
@@ -17,6 +17,7 @@ const KEYS = {
   port: (value) => (Number.isInteger(value) && value >= 1 && value <= 65535 ? undefined : 'must be a whole number from 1 to 65535'),
   demo: demoProblem,
   root: (value) => (typeof value === 'string' && value !== '' && !path.isAbsolute(value) ? undefined : 'must be a path relative to the folder of config.json'),
+  iconOnly: (value) => (typeof value === 'boolean' ? undefined : 'must be true or false'),
 };
 
 /**

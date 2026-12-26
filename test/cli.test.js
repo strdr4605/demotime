@@ -123,7 +123,7 @@ test('"demotime --target ..." proxies the app, as before', async () => {
     const base = line.match(/http:\/\/localhost:\d+/)[0].replace('localhost', '127.0.0.1');
     assert.equal(await (await fetch(`${base}/`)).text(), `<body><h1>Hi</h1>${TAG}</body>`);
     assert.deepEqual(await (await fetch(`${base}/__demotime/screens.json`)).json(), ['items']);
-    assert.deepEqual(await (await fetch(`${base}/__demotime/config.json`)).json(), { demo: true });
+    assert.deepEqual(await (await fetch(`${base}/__demotime/config.json`)).json(), { demo: true, iconOnly: false });
   } finally {
     child.kill();
     upstream.closeAllConnections();
@@ -148,6 +148,15 @@ test('serve reads config.json of a folder above, and a flag wins over it', async
   } finally {
     upstream.close();
   }
+});
+
+test('serve gives "iconOnly" of config.json to the bar', async () => {
+  const project = await makeProject({ items: GOOD }, { config: { target: 'http://localhost:1', iconOnly: true } });
+
+  await serveOnce(['--port', '0'], project, async (line) => {
+    const base = line.match(/http:\/\/localhost:\d+/)[0].replace('localhost', '127.0.0.1');
+    assert.deepEqual(await (await fetch(`${base}/__demotime/config.json`)).json(), { demo: false, iconOnly: true });
+  });
 });
 
 test('a port in use gives exit code 3 and tells what to do', async () => {
@@ -177,6 +186,9 @@ test('a bad config.json gives exit code 2 with the position', async () => {
     ['{ "target": "http://localhost:3000", "demo": "http://localhost:3001" }', /"demo" must be equal to "target"/],
     ['{ "root": 5 }', /"root" must be a path/],
     ['{ "root": "/work" }', /"root" must be a path/],
+    ['{ "iconOnly": "true" }', /config\.json:1:3: "iconOnly" must be true or false/],
+    ['{ "iconOnly": 1 }', /config\.json:1:3: "iconOnly" must be true or false/],
+    ['{ "iconOnly": null }', /config\.json:1:3: "iconOnly" must be true or false/],
     ['[]', /config\.json:1:1: the file must hold a JSON object/],
     ['{\n  "port": 4400,\n}', /config\.json:2:15: not valid JSON: a comma before "}" is not permitted/],
   ];
@@ -194,7 +206,7 @@ test('a bad config.json gives exit code 2 with the position', async () => {
 });
 
 test('config.json accepts all known keys, and check uses "root"', async () => {
-  const config = { $schema: './x.json', version: 1, target: 'http://localhost:3000', port: 4400, demo: 'http://localhost:3000', root: '../app' };
+  const config = { $schema: './x.json', version: 1, target: 'http://localhost:3000', port: 4400, demo: 'http://localhost:3000', root: '../app', iconOnly: true };
   const project = await makeProject({ items: { ...GOOD, annotations: { add: { ...GOOD.annotations.add, evidence: ['main.js:1'] } } } }, { config });
   await mkdir(path.join(project, 'app'));
   await writeFile(path.join(project, 'app', 'main.js'), 'one\n');
@@ -824,8 +836,8 @@ function nextSteps({ stdout }) {
   return stdout.split('\nNext:\n')[1];
 }
 
-// Starts `serve`, waits for its first line, then stops it.
-async function serveOnce(argv, cwd) {
+// Starts `serve`, waits for its first line, calls `visit` with it, then stops it.
+async function serveOnce(argv, cwd, visit = () => {}) {
   const stop = new AbortController();
   let code;
 
@@ -833,7 +845,12 @@ async function serveOnce(argv, cwd) {
     code = main(argv, { cwd, stdout: { write: resolve }, stderr: { write: (text) => reject(new Error(text)) }, signal: stop.signal });
   });
 
-  stop.abort();
+  try {
+    await visit(line);
+  } finally {
+    stop.abort();
+  }
+
   return { line, code: await code };
 }
 
