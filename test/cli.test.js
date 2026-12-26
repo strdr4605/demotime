@@ -697,6 +697,7 @@ test('init prints the install command for the lockfile, equal to the skill file 
   for (const [lockfile, command] of cases) {
     const cwd = await tempFolder();
     await mkdir(path.join(cwd, '.git'));
+    await writeFile(path.join(cwd, 'package.json'), '{}');
     if (lockfile) await writeFile(path.join(cwd, lockfile), '');
 
     const install = `${command} @strdr4605/demotime@latest`;
@@ -712,6 +713,7 @@ test('init uses the nearest lockfile, and does not look above the repository', a
     const app = path.join(root, 'apps', 'web');
     await mkdir(app, { recursive: true });
     await writeFile(path.join(outside, 'yarn.lock'), '');
+    await writeFile(path.join(app, 'package.json'), '{}');
     // In a git worktree, .git is a file.
     await writeFile(path.join(root, marker), '');
 
@@ -740,6 +742,26 @@ test('init works without a package.json and has a default target', async () => {
   assert.equal((await cli(['init'], cwd)).code, 0);
   assert.equal((await readJson(cwd, '.demotime/config.json')).target, 'http://localhost:3000');
   await assert.rejects(access(path.join(cwd, 'package.json')));
+});
+
+test('init without a package.json prints and writes commands with the exact version, and no install command', async () => {
+  const cwd = await tempFolder();
+  const npx = `npx -y --prefer-offline ${PACKAGE.name}@${PACKAGE.version}`;
+  const commands = `${npx} serve\n${npx} check\n`;
+
+  assert.equal(nextSteps(await cli(['init'], cwd)), commands.replace(/^(?=.)/gm, '  '));
+
+  const file = path.join(cwd, '.demotime/README.md');
+  assert.ok((await readFile(file, 'utf8')).includes(commands));
+  assert.equal((await cli(['check'], cwd)).code, 0);
+
+  await writeFile(file, 'my own');
+  await rm(path.join(cwd, '.demotime/config.json'));
+  await cli(['init'], cwd);
+  assert.equal(await readFile(file, 'utf8'), 'my own');
+
+  await cli(['init', '--force'], cwd);
+  assert.ok((await readFile(file, 'utf8')).includes(commands));
 });
 
 test('init stops when config.json exists; --force writes it again and keeps the screens and the scripts', async () => {

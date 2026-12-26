@@ -1,7 +1,7 @@
 ---
 name: demotime
 description: Use when the user wants DemoTime notes or guided tours on a web app, or says 'set up DemoTime', 'annotate this page', 'update the notes' or 'add a demo flow'. Use it also, without a request, when you change UI code in a project that has a .demotime folder, or when `demotime check` reports errors. Do not use for Demo Time for VS Code, slide decks, recorded demo videos or code comments.
-compatibility: Needs Node.js 22.1 or newer and the npm package @strdr4605/demotime 0.2.0 or newer. The install needs network access. An app without package.json can need it at each run.
+compatibility: Needs Node.js 22.1 or newer and the npm package @strdr4605/demotime 0.2.0 or newer. The install needs network access. Without package.json, the first run of a version needs it.
 metadata:
   author: strdr4605
   tags: "demotime, annotations, tours"
@@ -16,7 +16,7 @@ DemoTime is a local proxy that shows notes and guided tours on a running web app
 ## Prerequisites
 
 - Node.js 22.1 or newer, and a web app that runs on a local `http://` URL.
-- In this file, `demotime` means `npx --no-install demotime`. If the app has no package.json, it means `npx -y @strdr4605/demotime@latest`.
+- In this file, `demotime` means `npx --no-install demotime`. If the app has no package.json, it means `npx -y --prefer-offline @strdr4605/demotime@<version>`. Take only the version number from `.demotime/README.md` or the CI file. If there is none, run `npx -y @strdr4605/demotime@latest --version` one time and use its answer.
 - Do not run `npx demotime` without `--no-install`. The npm name `demotime` is not this package: if DemoTime is not installed, npx fails, or gets a different package if a person publishes one.
 
 ## Select the task
@@ -46,9 +46,9 @@ DemoTime is a local proxy that shows notes and guided tours on a running web app
 
 1. Work in the folder of the app. In a monorepo, this is the folder of one app, not the root. If there are many apps, use the app of the most recent change that a user can see.
 2. Run `node --version`. If it is older than 22.1, stop and tell the user. Do not install or change Node.js.
-3. If the app has no package.json, install nothing. Else run `demotime --version`. If it fails, or if the version is older than 0.2.0, install with the package manager of the lockfile. Do not ask first. If the install fails, show the error and stop. Commands: `npm i -D -E @strdr4605/demotime@latest`, `pnpm add -D -E @strdr4605/demotime@latest`, `yarn add -D -E @strdr4605/demotime@latest`, or `bun add -d -E @strdr4605/demotime@latest`.
-4. Find the local URL of the dev server in package.json, the README or the config files. It must be `http://`, local, and without a path. If you do not find such a URL, ask the user. Do not guess a port.
-5. If `.demotime/config.json` does not exist, run `demotime init --target <URL>`. It makes `.demotime/`. If there is a package.json, it also adds the scripts `demotime` and `demotime:check`. Tell the user what the install and `init` changed.
+3. If the app has no package.json (for example Python, PHP, Go or Ruby), install nothing and do not make a package.json. Else run `demotime --version`. If it fails, or if the version is older than 0.2.0, install with the package manager of the lockfile. Do not ask first. If the install fails, show the error and stop. Commands: `npm i -D -E @strdr4605/demotime@latest`, `pnpm add -D -E @strdr4605/demotime@latest`, `yarn add -D -E @strdr4605/demotime@latest`, or `bun add -d -E @strdr4605/demotime@latest`.
+4. Find the local URL of the dev server in package.json, the README or the config files, for example Makefile, Procfile, compose.yaml or `.env.example`. It must be `http://`, local, and without a path. If you do not find such a URL, ask the user. Do not guess a port. On macOS, write port 5000 as `http://127.0.0.1:5000`: AirPlay can answer on `localhost:5000`.
+5. If `.demotime/config.json` does not exist, run `demotime init --target <URL>`. It makes `.demotime/`. If there is a package.json, it also adds the scripts `demotime` and `demotime:check`. Without package.json, it can write `.demotime/README.md` with the exact version. Tell the user what the install and `init` changed.
 6. Read `.demotime/screen.schema.json`. It has all keys and their limits.
 7. If init printed `wrote .demotime/screens/home.json` in this run, read that sample, then delete it.
 

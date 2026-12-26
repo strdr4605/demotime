@@ -13,7 +13,7 @@ read it in full and follow it to set up this repository with DemoTime.
 Show me a short plan before you write the first notes.
 ```
 
-The [skill file](skills/demotime/SKILL.md) tells the agent to install one dev dependency and to make the `.demotime/` folder.
+The [skill file](skills/demotime/SKILL.md) tells the agent to install one dev dependency and to make the `.demotime/` folder. In an app without `package.json`, the agent installs nothing.
 Before the first notes, the agent shows a plan of 3 lines and asks "go?" one time. It does not commit.
 If the agent cannot open the URL, tell it to run `npx @strdr4605/demotime@latest skill`. This command prints the rules of the last release and writes no files.
 The prompt had 1 live run, with Claude Code in a Yarn 4 project. The setup and the notes were correct, but the tour told the person to click blocked parts. The skill now has a rule against this. The new text had no live run yet.
@@ -120,6 +120,27 @@ npx demotime
 3. `check` checks the screen files.
 4. `demotime` without a command starts the proxy. Start your app first, then open http://localhost:4400 and use the app as usual.
 
+### Without package.json: Python, PHP, Go, Ruby, static HTML
+
+You need Node.js 22.1 or newer on your computer. The app needs no `package.json` and no `node_modules`.
+Do not run `npm i` here: it makes a `package.json` in your app, or changes the one of a parent folder.
+
+```sh
+npx -y @strdr4605/demotime@latest init --target http://localhost:8000
+```
+
+`init` writes the next commands, with the exact version, to `.demotime/README.md`. Commit this file. The commands are:
+
+```sh
+npx -y --prefer-offline @strdr4605/demotime@<version> serve
+npx -y --prefer-offline @strdr4605/demotime@<version> check
+```
+
+- The first run of a version needs the network. Then `--prefer-offline` uses the npm cache.
+- In the other parts of this file, use this command in place of `npx demotime` and `npx --no-install demotime`.
+- On macOS, AirPlay can answer on `localhost:5000`. For a Flask app on port 5000, use `--target http://127.0.0.1:5000`.
+- If the app writes absolute links to its own URL (WordPress, `url_for(_external=True)`), a click on them leaves DemoTime. Then open the page again on port 4400.
+
 ### Install from a checkout
 
 1. In the DemoTime checkout, run `npm pack`. This makes the file `strdr4605-demotime-0.2.0.tgz`.
@@ -133,6 +154,15 @@ Use this prompt after a change, in a project that has `.demotime/`:
 ```text
 Update the DemoTime notes of this repository for my latest change.
 Run `npx --no-install demotime skill`, read all of its output
+and follow its section "Update notes after a change".
+```
+
+In an app without `package.json`, use this prompt:
+
+```text
+Update the DemoTime notes of this repository for my latest change.
+Take the DemoTime version from `.demotime/README.md`.
+Run `npx -y --prefer-offline @strdr4605/demotime@<version> skill`, read all of its output
 and follow its section "Update notes after a change".
 ```
 
@@ -170,6 +200,19 @@ jobs:
 
 Add `--strict` if a warning must also stop the build. Notes with `needs-confirmation` do not stop it.
 With a different package manager, change the 2 last lines to its install command and the script `demotime:check`, for example `yarn install --immutable` and `yarn demotime:check`.
+
+In an app without `package.json`, there is no `npm ci`. Keep `actions/setup-node` and replace the 2 last lines with this line:
+
+```yaml
+      - run: npx -y @strdr4605/demotime@<version> check
+```
+
+For a git hook, write this to `.git/hooks/pre-commit` and make the file executable:
+
+```sh
+#!/bin/sh
+exec npx -y --prefer-offline @strdr4605/demotime@<version> check
+```
 
 ### Optional: a Stop hook for Claude Code
 
@@ -210,6 +253,8 @@ process.stderr.write(`${shown.join('\n')}\n`);
 const hasNoteErrors = run.status === 1 && !text.includes('npm error');
 process.exit(hasNoteErrors ? 2 : 1);
 ```
+
+In an app without `package.json`, change the arguments of `npx` to `['-y', '--prefer-offline', '@strdr4605/demotime@<version>', 'check']`.
 
 ## Commands
 
@@ -320,13 +365,14 @@ If the folder `screens/` has no screen files or does not exist, `check` gives th
 Makes the `.demotime/` folder: `config.json`, `screen.schema.json` and the sample screen `screens/home.json`.
 If the folder has screens already, `init` adds no sample.
 If the current folder has a `package.json`, `init` adds the scripts `demotime` and `demotime:check` to it. It does not change scripts that exist.
+If the current folder has no `package.json`, `init` writes `.demotime/README.md` with the commands and the exact version. It keeps a file that exists, unless you use `--force`.
 At the end, `init` prints the next commands. The install command is for the package manager of the nearest lockfile, up to the root of the repository. It is not printed if `package.json` already has DemoTime.
 
 | Flag | Meaning |
 |---|---|
 | `--target <url>` | The URL of the app. The default is `http://localhost:3000`. |
 | `--dir <dir>` | The folder to make. The default is `.demotime`. |
-| `--force` | Writes over an existing `config.json`. Screen files are never written over. |
+| `--force` | Writes over an existing `config.json` and `README.md`. Screen files are never written over. |
 
 ### `demotime skill`
 

@@ -36,7 +36,7 @@ export const usage = `usage: demotime init [--target <url>] [--dir <dir>] [--for
 
   --target <url>   The URL of the app. Default: ${DEFAULT_TARGET}
   --dir <dir>      The folder to make. Default: .demotime
-  --force          Write over an existing config.json. Screen files are never written over.
+  --force          Write over an existing config.json and README.md. Screen files are never written over.
 `;
 
 export const options = {
@@ -78,12 +78,35 @@ export async function run(flags, _names, io) {
   if (await addSampleScreen(folder)) done.push(`wrote ${show(path.join(folder, 'screens', 'home.json'))}`);
   if (project) done.push(...(await addScripts(project, scripts)));
 
-  const next = [`npx demotime${specsFlag}`, `npx demotime check${specsFlag}`];
-  if (!hasDemotime(project)) next.unshift(`${await findInstall(io.cwd)} ${PACKAGE_NAME}@latest`);
+  // Without a package.json there is no dev dependency: the exact version is in each command.
+  const demotime = project ? 'npx demotime' : `npx -y --prefer-offline ${PACKAGE_NAME}@${io.version}`;
+  const next = [`${demotime}${project ? '' : ' serve'}${specsFlag}`, `${demotime} check${specsFlag}`];
+  if (project && !hasDemotime(project)) next.unshift(`${await findInstall(io.cwd)} ${PACKAGE_NAME}@latest`);
+  if (!project && (await addReadme(folder, next, flags.force))) done.push(`wrote ${show(path.join(folder, 'README.md'))}`);
 
   io.stdout.write(`${done.join('\n')}\n\nNext:\n${next.map((command) => `  ${command}\n`).join('')}`);
 
   return EXIT.OK;
+}
+
+// It keeps the version for colleagues, agents and CI. --force writes the version of this run.
+async function addReadme(folder, commands, force) {
+  const file = path.join(folder, 'README.md');
+  if (!force && (await exists(file))) return false;
+
+  await writeFile(file, `# DemoTime notes
+
+This folder has notes about the screens of this app. DemoTime shows them on the running app.
+You need Node.js 22.1 or newer. The commands install nothing in this project.
+Run them in the folder that contains this folder. The first command starts DemoTime, the second command checks the notes.
+
+\`\`\`sh
+${commands.join('\n')}
+\`\`\`
+
+To use a newer version, change the version in each command, here and in CI.
+`);
+  return true;
 }
 
 // A project that has screens needs no sample.
