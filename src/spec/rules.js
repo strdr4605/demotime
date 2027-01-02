@@ -148,8 +148,10 @@ const MAX_NAME = 64;
 
 // These patterns are the same as in the schema. The "u" flag is the one that schema validators use.
 const NAME = /^[A-Za-z0-9_-]+$/u;
-const MATCH = /^\/$|^\/\*$|^(\/([^/?#*:\s]+|:[A-Za-z_][A-Za-z0-9_]*))+(\/\*|\/)?$/u;
-const EXAMPLE = /^\/[^#\s]*$/u;
+// MATCH: a path part, then optionally "#" and a hash part with the same grammar, for an app with a hash router.
+const MATCH_PART = String.raw`(/|/\*|(/([^/?#*:\s]+|:[A-Za-z_][A-Za-z0-9_]*))+(/\*|/)?)`;
+const MATCH = new RegExp(`^${MATCH_PART}(#${MATCH_PART})?$`, 'u');
+const EXAMPLE = /^\/[^#\s]*(#\/[^#\s]*)?$/u;
 const ROLE_SELECTOR = /^role=[\w-]+\[name=".*"\]$/u;
 const EVIDENCE = /^[^\s:/\\][^:\\]*:[1-9][0-9]*(-[1-9][0-9]*)?$/u;
 
@@ -158,7 +160,7 @@ function* screenRules(spec) {
 
   if (!Object.hasOwn(spec, 'match')) yield problem('match/shape', ['match'], '"match" is missing');
   else if (!fits(spec.match, MATCH)) {
-    yield problem('match/shape', ['match'], '"match" must be a URL path such as "/orders/:id": no "?", no "#", no space, and "*" only as the last segment');
+    yield problem('match/shape', ['match'], '"match" must be a URL path such as "/orders/:id", or a path with a hash route such as "/#/orders/:id": no "?", no space, "*" only as the last segment, and at most one "#" with a "/" after it');
   }
 
   if (Object.hasOwn(spec, '$schema') && typeof spec.$schema !== 'string') yield problem('screen/shape', ['$schema'], '"$schema" must be text');
@@ -167,7 +169,7 @@ function* screenRules(spec) {
   yield* textRule(spec, 'description', [], 'screen/shape');
   yield* textRule(spec, 'skip', [], 'screen/shape');
   if (Object.hasOwn(spec, 'example') && !fits(spec.example, EXAMPLE)) {
-    yield problem('screen/shape', ['example'], '"example" must start with "/" and have no "#" and no space');
+    yield problem('screen/shape', ['example'], '"example" must start with "/" and have no space. A hash part is permitted only as a hash route: one "#" with a "/" after it');
   }
 
   if (Object.hasOwn(spec, 'roles')) yield* rolesRules(spec.roles);

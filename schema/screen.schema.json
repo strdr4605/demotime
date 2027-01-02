@@ -30,18 +30,18 @@
       "patternErrorMessage": "The text must not be empty."
     },
     "match": {
-      "description": "The URL path of the page. It starts with \"/\". No query string, no hash. A segment \":name\" matches one path segment. A last segment \"*\" matches the rest of the path. If 2 different patterns match, the pattern with fewest parameters wins. All files with that pattern show together.",
+      "description": "The URL path of the page. It starts with \"/\". No query string. A segment \":name\" matches one path segment. A last segment \"*\" matches the rest of the path. If 2 different patterns match, the pattern with fewest parameters wins. All files with that pattern show together. For an app with a hash router, add \"#\" and the hash route, which starts with \"/\" and has the same grammar: \"/#/orders/:id\". A pattern without \"#\" ignores the hash. A pattern with \"#\" needs a match of the path and of the hash route, and it wins against a pattern without \"#\" that has the same path.",
       "type": "string",
-      "pattern": "^/$|^/\\*$|^(/([^/?#*:\\s]+|:[A-Za-z_][A-Za-z0-9_]*))+(/\\*|/)?$",
-      "patternErrorMessage": "\"match\" must be a URL path: it starts with \"/\", has no \"?\", no \"#\" and no space. A parameter is a full segment \":name\". \"*\" can only be the last segment.",
-      "examples": ["/items", "/orders/:id", "/settings/*"]
+      "pattern": "^(/|/\\*|(/([^/?#*:\\s]+|:[A-Za-z_][A-Za-z0-9_]*))+(/\\*|/)?)(#(/|/\\*|(/([^/?#*:\\s]+|:[A-Za-z_][A-Za-z0-9_]*))+(/\\*|/)?))?$",
+      "patternErrorMessage": "\"match\" must be a URL path: it starts with \"/\", has no \"?\" and no space. A parameter is a full segment \":name\". \"*\" can only be the last segment. A hash route is permitted after the path: one \"#\", then the same grammar, such as \"/#/orders/:id\".",
+      "examples": ["/items", "/orders/:id", "/settings/*", "/#/budget", "/app#/orders/:id"]
     },
     "example": {
-      "description": "A real URL path of this screen. \"demotime test\" opens it. Necessary only when \"match\" has \":name\" or \"*\". Default: \"match\". It can have a query string.",
+      "description": "A real URL path of this screen. \"demotime test\" opens it. Necessary only when \"match\" has \":name\" or \"*\". Default: \"match\". It can have a query string. It can have a hash route, when \"match\" has one: \"/#/orders/1042\".",
       "type": "string",
-      "pattern": "^/[^#\\s]*$",
-      "patternErrorMessage": "\"example\" must start with \"/\" and have no \"#\" and no space.",
-      "examples": ["/orders/1042", "/items?state=empty"]
+      "pattern": "^/[^#\\s]*(#/[^#\\s]*)?$",
+      "patternErrorMessage": "\"example\" must start with \"/\" and have no space. A hash part is permitted only as a hash route: one \"#\" with a \"/\" after it.",
+      "examples": ["/orders/1042", "/items?state=empty", "/#/orders/1042"]
     },
     "skip": {
       "description": "The reason why \"demotime test\" must not open this screen. Default: not skipped. \"demotime test\" is planned and does not exist yet. \"demotime check\" gives no warning for a skip.",
@@ -266,7 +266,7 @@
           "maxLength": 12
         },
         "title": {
-          "description": "The instruction on the card. 60 characters at most.",
+          "description": "The heading on the card. It explains the part and gives context. It does not tell the person to click: Onboarding blocks the part. For a \"press\" or \"go\" step, it says what opens. 60 characters at most.",
           "type": "string",
           "pattern": "\\S",
           "patternErrorMessage": "The text must not be empty.",

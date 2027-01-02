@@ -71,6 +71,8 @@ const FULL = {
 
 const GOOD = {
   'only match': { match: '/' },
+  'a hash route': { match: '/#/budget' },
+  'a hash route with a path, parameters and an example': { match: '/app/:shop#/orders/:id/*', example: '/app/3?x=1#/orders/7/lines?tab=2' },
   'all keys': FULL,
   'empty lists': { match: '/*', roles: [], annotations: {}, tours: [], states: [] },
   'no evidence for verified (code only)': { match: '/a', annotations: { a: { ...PART, status: 'verified' } } },
@@ -79,6 +81,10 @@ const GOOD = {
 
 const BAD = {
   'no match': {},
+  'a hash part that is no route': { match: '/#budget' },
+  'a hash route with a query string': { match: '/#/a?x' },
+  '2 hash parts': { match: '/a#/b#/c' },
+  'an example with an anchor': { match: '/a', example: '/a#top' },
   'role selector without quotes': { match: '/a', annotations: { a: { ...PART, selector: 'role=button[name=Go]' } } },
   'the removed key "revision"': { match: '/a', revision: '3f9c2ab' },
   'typing error in a key': { match: '/a', annotations: { a: { ...PART, selctor: '#a' } } },
@@ -91,6 +97,7 @@ const VALUES = [
   null, true, false, 0, 1, [], {}, [[]], [null], [''], ['x'], ['a.js:1', 'a.js:1'], { x: 1 }, { x: 'allowed' }, { rule: 'x' }, { toString: 1, valueOf: 1 },
   '', ' ', '\n', '\u00a0', 'x', 'a b', 'a_b', 'a.b', '-', 'é', ' x ', 'x\n', '__proto__', 'constructor',
   '/', '/*', '/a/', '/a//b', '/a/*/b', '/a:id', '/:id', '/:1', '/a?b', '/a#b', '/a b', '/🙂',
+  '/#/', '/#/a', '/#/a/', '/#/a/:id', '/#/*', '/a/:id#/b/*', '/a/#/b', '/*#/a', '/#a', '/#', '#/a', '/##/a', '/a#/b#/c', '/a#/b#', '/#/a?b', '/a?b#/c', '/a?b#/c?d', '/#/a b', '/#/a/*/b', '/#/a:id', '/#/:1', '/#//a', '/a/*/#/b', '/#/🙂',
   '#a', '[a="b"', 'role=', 'role=button', 'role=button[name=""]', 'role=button[name="a"]b"]', 'role=a b[name="x"]', 'role=button[name="a\nb"]', ' role=button',
   'a.js', 'a.js:1', 'a.js:0', 'a.js:01', 'a.js:1-2', 'a.js:1-0', 'a:b:1', '/a.js:1', ' a.js:1', 'a b.js:1', 'a\\b.js:1', '🙂.js:1',
   'verified', 'needs-confirmation', 'Verified', 'allowed', 'denied', 'errors', 'dialogs', 'info', 'danger', 'link', 'send',

@@ -125,6 +125,17 @@ test('more than 12 annotations is a warning', () => {
   assert.deepEqual(checkScreen(many(13)).map((p) => [p.rule, p.severity]), [['count/max', 'warn']]);
 });
 
+test('"match" and "example" can have a hash route: one "#", then a path', () => {
+  const good = ['/#/', '/#/budget', '/#/budget/', '/#/orders/:id', '/#/*', '/app#/settings/*', '/app/#/a', '/*#/a', '/shops/:shop#/orders/:id/*'];
+  for (const match of good) assert.deepEqual(found({ match }), [], match);
+
+  const bad = ['/#budget', '/#', '#/budget', '/a#/b#/c', '/##/a', '/#/a?x', '/a?x#/b', '/#/a b', '/#/a/*/b', '/#/a:id', '/#/:1', '/#//a', '/a/*/#/b', '/a#/b#'];
+  for (const match of bad) assert.deepEqual(found({ match }), ['match/shape match'], match);
+
+  for (const example of ['/#/budget', '/#/orders/1042', '/app?x=1#/orders/1042?tab=2', '/app/#/']) assert.deepEqual(found(screen({ example })), [], example);
+  for (const example of ['/#budget', '/#', '/a#/b#/c', '/#/a b', '#/budget']) assert.deepEqual(found(screen({ example })), ['screen/shape example'], example);
+});
+
 // The problems between files: "<name> <rule> <path>".
 const between = (files) => checkRoutes(new Map(Object.entries(files))).map((p) => `${p.name} ${p.rule} ${p.path}`);
 const other = (extra = {}) => screen({ annotations: { save: { selector: '#save', does: 'Saves.' } }, ...extra });
@@ -158,6 +169,31 @@ test('route/match: 2 texts for the same pages are an error in both files', () =>
     },
   ]);
   assert.deepEqual(between({ a: { match: '/orders' }, b: { match: '/orders/' } }), ['a route/match match', 'b route/match match']);
+});
+
+test('hash routes: a different hash part is a different page, a different parameter name is not', () => {
+  const budget = screen({ match: '/#/budget', title: 'Budget' });
+  const garage = other({ match: '/#/garage', title: 'Garage', roles: ['admin'] });
+  assert.deepEqual(between({ budget, garage, shell: screen({ match: '/', title: 'Shell' }) }), [], '3 different pages');
+  assert.deepEqual(between({ a: budget, b: other({ match: '/#/budget', title: 'Budget' }) }), [], 'the same page');
+  assert.equal(pagesOf(new Map(Object.entries({ budget, garage, a: screen({ match: '/#/a/:x' }), b: screen({ match: '/#/a/:y/' }) }))).size, 3);
+
+  assert.deepEqual(between({ a: { match: '/#/a/:x' }, b: { match: '/#/a/:y' } }), ['a route/match match', 'b route/match match']);
+  assert.deepEqual(between({ a: { match: '/app#/a' }, b: { match: '/app/#/a/' } }), ['a route/match match', 'b route/match match']);
+  assert.deepEqual(between({ a: budget, b: other({ match: '/#/budget', title: 'Money' }) }), ['a route/title title', 'b route/title title']);
+});
+
+test('tour steps on another hash route need "go", and steps on the same hash route do not', () => {
+  const two = { match: '/#/garage', annotations: { shelf: PART } };
+  const hash = (...list) => ({ ...steps(...list), match: '/#/budget' });
+
+  const linked = hash(step({ go: 'link' }), step({ screen: 'two', key: 'shelf' }));
+  assert.deepEqual(found(linked, { screens: new Map([['two', two]]) }), []);
+
+  const noGo = hash(step(), step({ screen: 'two', key: 'shelf' }));
+  assert.deepEqual(found(noGo, { screens: new Map([['two', two]]) }), ['tour/go-order tours[0].steps[0].go']);
+  assert.deepEqual(found(noGo, { screens: new Map([['two', { ...two, match: '/#/budget' }]]) }), [], 'the same hash route');
+  assert.deepEqual(found(noGo, { screens: new Map([['two', { ...two, match: '/' }]]) }), ['tour/go-order tours[0].steps[0].go'], 'the page without "#" is another page');
 });
 
 test('route/title and route/roles: different values of one page are a warning', () => {

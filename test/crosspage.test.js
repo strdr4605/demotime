@@ -1,6 +1,10 @@
 // Browser check of tours across pages on the wizard fixture (/wiz/one, /wiz/two, /wiz/three). Two proxies: one as on
 // the dev stack, one with the demo option.
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright-core';
 import { after, before, test } from 'node:test';
 import { createProxy } from '../src/proxy.js';
@@ -190,7 +194,170 @@ test('a page that is not part of the tour ends it: the bar stays open, with no m
   assert.equal(await page.evaluate(() => sessionStorage.getItem('demotime:tour')), null);
 });
 
+// --- Hash routes: 2 screens of a hash router, /#/budget and /#/garage. No page load between them.
+
+const HASH_APP = `<!doctype html>
+<title>Hash app</title>
+<nav><a id="to-budget" href="#/budget">Budget</a> <a id="to-garage" href="#/garage">Garage</a></nav>
+<main id="view"></main>
+<script>
+  const VIEWS = { '#/budget': '<h1 id="total">Budget: 120</h1>', '#/garage': '<h1 id="car">Garage: 1 car</h1><button id="wash" type="button">Wash</button>' };
+  const show = () => (document.getElementById('view').innerHTML = VIEWS[location.hash] ?? '<p id="home">Home</p>');
+  addEventListener('hashchange', show);
+  show();
+</script>`;
+
+const HASH_SPECS = {
+  budget: {
+    screen: 'budget',
+    match: '/#/budget',
+    title: 'Budget',
+    annotations: { total: { selector: '#total', does: 'Shows the total.' }, garage: { selector: '#to-garage', does: 'Opens the garage.' } },
+    tours: [
+      {
+        id: 'cars',
+        title: 'From the budget to the car',
+        steps: [
+          { key: 'total', short: 'Total', title: 'The total of the month' },
+          { key: 'garage', short: 'Garage', title: 'The garage opens from here', go: 'link' },
+          { key: 'car', screen: 'garage', short: 'Car', title: 'The cars of the garage' },
+          { key: 'wash', screen: 'garage', short: 'Wash', title: 'The wash of a car' },
+        ],
+      },
+    ],
+  },
+  garage: { screen: 'garage', match: '/#/garage', title: 'Garage', annotations: { car: { selector: '#car', does: 'Shows the cars.' }, wash: { selector: '#wash', does: 'Washes the car.' } } },
+};
+
+test('hash routes: the link of a "go": "link" step opens the other hash screen without a page load, and the tour goes on', async (t) => {
+  const at = await hashApp(t);
+  await open(at, '/#/budget');
+  assert.equal(await text('.jn'), 'From the budget to the car');
+  assert.equal(await all('.mid .pg').count(), 1);
+  assert.deepEqual(await all('.mid .step').evaluateAll((els) => els.map((el) => el.className)), ['step visible', 'step visible', 'step elsewhere', 'step elsewhere']);
+  // No problem such as: "go": "link" needs a link to another page.
+  assert.equal(await bar('.unresolved').isVisible(), false);
+
+  await setType('guided');
+  await bar('.start').click();
+  await settle();
+  await bar('.b-next').click();
+  await settle();
+  assert.equal(await text('.tstat'), 'Step 2 of 4');
+
+  // A page load would remove this mark.
+  await page.evaluate(() => (window.samePage = true));
+  await Promise.all([page.waitForURL('**/#/garage'), bar('.b-next').click()]);
+  await settle();
+  assert.equal(await text('.tstat'), 'Step 3 of 4');
+  assert.equal(await text('.ttitle'), 'The cars of the garage');
+  assert.ok(await framed('#car'));
+
+  // Back: the step before is on the hash screen before, so the browser goes back.
+  assert.equal(await bar('.b-back').isDisabled(), false);
+  await Promise.all([page.waitForURL('**/#/budget'), bar('.b-back').click()]);
+  await settle();
+  assert.equal(await text('.tstat'), 'Step 2 of 4');
+  assert.ok(await framed('#to-garage'));
+
+  await Promise.all([page.waitForURL('**/#/garage'), bar('.b-next').click()]);
+  await settle();
+  await bar('.b-next').click();
+  await settle();
+  assert.equal(await text('.tstat'), 'Step 4 of 4');
+  assert.ok(await framed('#wash'));
+  await bar('.b-next').click();
+  await settle();
+  assert.equal(await page.evaluate(() => localStorage.getItem('demotime:done:budget:cars')), '1');
+  assert.equal(await page.evaluate(() => window.samePage), true);
+});
+
+test('hash routes: a hash screen that is not part of the tour ends it', async (t) => {
+  const at = await hashApp(t);
+  await open(at, '/#/budget');
+  await setType('guided');
+  await bar('.start').click();
+  await settle();
+  assert.equal(await bar('.tcard').isVisible(), true);
+
+  await page.evaluate(() => (location.hash = '#/other'));
+  await settle();
+  assert.equal(await bar('.tcard').isVisible(), false);
+  assert.equal(await text('.summary'), 'no spec for /#/other');
+});
+
+// --- Hash routes: 1 spec file with "match": "/" for all hash routes. A tab opens a hash route, and the view comes late.
+
+const LATE_APP = `<!doctype html>
+<title>Late app</title>
+<h1 id="head">Budget</h1>
+<div role="tablist"><a id="tab-two" role="tab" aria-selected="false" href="#/budget/two">Two</a></div>
+<main id="view"></main>
+<script>
+  addEventListener('hashchange', () => setTimeout(() => (document.getElementById('view').innerHTML = '<p id="late">Late part</p>'), 900));
+</script>`;
+
+const LATE_SPECS = {
+  home: {
+    screen: 'home',
+    match: '/',
+    title: 'Budget',
+    annotations: { head: { selector: '#head', does: 'Shows the name.' }, tab: { selector: '#tab-two', does: 'Opens tab Two.' }, late: { selector: '#late', does: 'Shows the late part.' } },
+    tours: [
+      {
+        id: 'late',
+        title: 'To the late part',
+        steps: [
+          { key: 'tab', short: 'Tab', title: 'Tab Two opens the late part', press: true },
+          { key: 'late', short: 'Late', title: 'The late part' },
+        ],
+      },
+    ],
+  },
+};
+
+test('hash routes: a pressed tab with a hash link, on the same spec files, keeps the wait for a late view', async (t) => {
+  const at = await hashApp(t, LATE_APP, LATE_SPECS);
+  await open(at, '/');
+  await setType('guided');
+  await bar('.start').click();
+  await settle();
+  assert.equal(await text('.tstat'), 'Step 1 of 2');
+
+  await bar('.b-next').click();
+  await page.waitForURL('**/#/budget/two');
+  // The view comes after 900 ms. Until then the card of step 1 stays: the tour waits for the part.
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#late').count(), 0);
+  assert.equal(await text('.ttitle'), 'Tab Two opens the late part');
+  assert.doesNotMatch(await text('.tcard'), /Not found on this page/);
+
+  await page.waitForTimeout(1300);
+  assert.equal(await text('.tstat'), 'Step 2 of 2');
+  assert.equal(await text('.ttitle'), 'The late part');
+  assert.ok(await framed('#late'));
+});
+
 // --- Helpers
+
+// A hash app behind its own proxy, with its spec files in a temporary folder. It gives the URL of the proxy.
+async function hashApp(t, html = HASH_APP, screens = HASH_SPECS) {
+  const specs = await mkdtemp(path.join(os.tmpdir(), 'demotime-hash-'));
+  await mkdir(path.join(specs, 'screens'));
+  for (const [name, spec] of Object.entries(screens)) await writeFile(path.join(specs, 'screens', `${name}.json`), JSON.stringify(spec));
+
+  const app = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(html));
+  const own = createProxy({ target: await listen(app), specs });
+  t.after(async () => {
+    // The shared tab leaves the hash app first, so that no request is open when the servers close.
+    await page.goto('about:blank');
+    own.close();
+    app.close();
+    await rm(specs, { recursive: true });
+  });
+
+  return listen(own);
+}
 
 function bar(selector) {
   return page.locator(`demotime-bar ${selector}`).first();
