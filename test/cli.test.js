@@ -802,6 +802,32 @@ test('init with another folder puts --specs in the commands', async () => {
   assert.equal((await cli(['check', '--specs', 'notes'], cwd)).code, 0);
 });
 
+test('init --no-sample writes no sample screen and does not name it', async () => {
+  const cwd = await tempFolder();
+
+  const { code, stdout, stderr } = await cli(['init', '--no-sample'], cwd);
+  assert.deepEqual([code, stderr], [0, '']);
+  assert.doesNotMatch(stdout, /home\.json/);
+  assert.match(stdout, /wrote \.demotime\/config\.json\n/);
+  assert.deepEqual(await readdir(path.join(cwd, '.demotime', 'screens')), []);
+});
+
+test('init without --no-sample writes the sample screen and names it', async () => {
+  const cwd = await tempFolder();
+
+  const { code, stdout } = await cli(['init'], cwd);
+  assert.equal(code, 0);
+  assert.match(stdout, /wrote \.demotime\/screens\/home\.json\n/);
+  assert.deepEqual(await readdir(path.join(cwd, '.demotime', 'screens')), ['home.json']);
+});
+
+test('init --help names --no-sample', async () => {
+  const { code, stdout } = await cli(['init', '--help']);
+  assert.equal(code, 0);
+  assert.match(stdout, /^usage: demotime init .*\[--no-sample\]$/m);
+  assert.match(stdout, /^ {2}--no-sample +\S/m);
+});
+
 test('init with a bad package.json writes nothing', async () => {
   const cwd = await tempFolder();
   await writeFile(path.join(cwd, 'package.json'), '{ "name": }');

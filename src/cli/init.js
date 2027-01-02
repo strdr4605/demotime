@@ -32,21 +32,23 @@ const SAMPLE_SCREEN = {
   },
 };
 
-export const usage = `usage: demotime init [--target <url>] [--dir <dir>] [--force]
+export const usage = `usage: demotime init [--target <url>] [--dir <dir>] [--force] [--no-sample]
 
   --target <url>   The URL of the app. Default: ${DEFAULT_TARGET}
   --dir <dir>      The folder to make. Default: .demotime
   --force          Write over an existing config.json and README.md. Screen files are never written over.
+  --no-sample      Do not write the sample screen home.json.
 `;
 
 export const options = {
   target: { type: 'string', default: DEFAULT_TARGET },
   dir: { type: 'string', default: '.demotime' },
   force: { type: 'boolean' },
+  'no-sample': { type: 'boolean' },
 };
 
 /**
- * @param {{ target: string, dir: string, force?: boolean }} flags
+ * @param {{ target: string, dir: string, force?: boolean, 'no-sample'?: boolean }} flags
  * @param {string[]} _names
  * @param {import('./main.js').Io} io
  * @returns {Promise<number>}
@@ -75,7 +77,7 @@ export async function run(flags, _names, io) {
   await copyFile(PACKAGE_SCHEMA, path.join(folder, 'screen.schema.json'));
 
   const done = [`wrote ${show(configFile)}`, `wrote ${show(path.join(folder, 'screen.schema.json'))}`];
-  if (await addSampleScreen(folder)) done.push(`wrote ${show(path.join(folder, 'screens', 'home.json'))}`);
+  if (!flags['no-sample'] && (await addSampleScreen(folder))) done.push(`wrote ${show(path.join(folder, 'screens', 'home.json'))}`);
   if (project) done.push(...(await addScripts(project, scripts)));
 
   // Without a package.json there is no dev dependency: the exact version is in each command.
