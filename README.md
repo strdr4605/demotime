@@ -2,6 +2,8 @@
 
 DemoTime shows short notes on top of your running web app, so anyone can see what each button does and who can use it, without reading the code or asking the developer.
 
+Only a person who opens the app through the local DemoTime URL sees the notes. Visitors of the real site do not see them. DemoTime adds nothing to the source code or the build of the app.
+
 ## Set up with your coding agent
 
 Paste this prompt into your coding agent, for example Claude Code, Codex or Cursor. Run the agent in the folder of your app.
@@ -47,7 +49,7 @@ sequenceDiagram
     P->>S: read the folder and the files
     S-->>P: JSON
     P-->>B: all screen specs
-    Note over B: The bar goes into a shadow DOM on the page.<br/>It uses all files whose match fits the URL path.
+    Note over B: The bar goes into a shadow DOM on the page.<br/>It uses all files whose match fits the URL path and hash route.
   end
 ```
 
@@ -170,7 +172,9 @@ This prompt needs a DemoTime version newer than 0.2.0: the skill of 0.2.0 does n
 
 ### Optional: install the skill
 
-This command copies the skill into your project:
+After the first setup, the agent offers to save the skill in your project, for example in `.claude/skills/demotime/SKILL.md`. Later sessions then use it when UI code changes. It is a copy: write it again after each update of DemoTime.
+
+As an alternative, this command copies the skill into your project:
 
 ```sh
 npx skills add strdr4605/demotime
@@ -373,6 +377,7 @@ At the end, `init` prints the next commands. The install command is for the pack
 | `--target <url>` | The URL of the app. The default is `http://localhost:3000`. |
 | `--dir <dir>` | The folder to make. The default is `.demotime`. |
 | `--force` | Writes over an existing `config.json` and `README.md`. Screen files are never written over. |
+| `--no-sample` | Writes no sample screen `screens/home.json`. |
 
 ### `demotime skill`
 
@@ -589,6 +594,9 @@ Annotation keys, tour IDs and state IDs are unique in the file. 2 files can thus
   - `:name` matches one segment (`/orders/:id`). A last `*` matches one or more segments (`/docs/*`).
   - If 2 different patterns match, the pattern with fewest parameters wins. All files with that pattern show together.
   - Write the same text in all files of a page.
+  - For an app with a hash router, add `#` and the hash route: `/#/budget`, `/#/orders/:id`, `/app#/settings/*`. The hash route starts with `/` and has the same grammar.
+  - A pattern without `#` ignores the hash. A pattern with `#` matches only when the path and the hash route match. If the 2 match with equal path parts, the pattern with `#` wins.
+  - A hash that does not start with `#/` (an anchor such as `#top`) is not a route. The bar reads it as hash route `/`.
 - `selector` is a CSS selector. The bar uses the first element that matches and gives no warning if there are more. If it finds none, the annotation is "unresolved".
 - `selector` can also be `role=<role>[name="<accessible name>"]`, for example `role=button[name="Back"]`. The bar uses the first element with that ARIA role and that name. The role is explicit or implicit (`<select>` is `combobox`). The name is `aria-label`, `aria-labelledby`, the button `value` or the text, with spaces collapsed.
 - `status` and `permission.status`: `verified` or `needs-confirmation`.
