@@ -83,6 +83,48 @@ test('Explore keeps the Inspect guard: annotated parts and unsafe tabs do not re
   assert.deepEqual(await log(), ['plain']);
 });
 
+test('the bar says which clicks are paused: in Explore, during a tour and after it; not with Onboarding off', async () => {
+  const parts = ['Annotated parts paused', 'Clicks on annotated parts are paused. Turn Onboarding off to use the page.'];
+  await fresh();
+  assert.deepEqual(await paused(), parts);
+
+  await setType('guided');
+  assert.deepEqual(await paused(), parts);
+  await bar('.start').click();
+  await settle();
+  assert.deepEqual(await paused(), ['Page paused', 'Clicks on the page are paused during the tour.']);
+
+  await bar('.end').click();
+  await settle();
+  assert.deepEqual(await paused(), parts);
+
+  await bar('[data-mode="onboarding"]').click();
+  await settle();
+  assert.equal(await paused(), null);
+  await page.click('#next');
+  assert.equal((await log())[0], 'next');
+});
+
+test('a stopped click shows the full text about paused clicks for a moment; a click that works does not', async () => {
+  const opacity = () => bar('.paused .tt').evaluate((el) => getComputedStyle(el).opacity);
+  await fresh();
+  await page.click('#plain');
+  assert.equal(await opacity(), '0');
+  await page.click('#next');
+  assert.equal(await opacity(), '1');
+  assert.deepEqual(await log(), ['plain']);
+  await page.waitForTimeout(2700);
+  assert.equal(await opacity(), '0');
+});
+
+test('in a narrow window the icon about paused clicks stays', async (t) => {
+  t.after(() => page.setViewportSize({ width: 1200, height: 800 }));
+  await fresh();
+  await page.setViewportSize({ width: 1000, height: 800 });
+  assert.equal(await bar('.paused svg').isVisible(), true);
+  assert.equal(await bar('.paused .pt').isVisible(), false);
+});
+
 test('In the bar: a step frames its part and opens a small card beside it', async () => {
   await fresh();
   await bar('.step[data-i="1"]').hover();
@@ -311,6 +353,11 @@ function bar(selector) {
 
 function text(selector) {
   return bar(selector).textContent().then((s) => s.replace(/\s+/g, ' ').trim());
+}
+
+// The tag about paused clicks: its short text and its full text. Null when it does not show.
+async function paused() {
+  return (await bar('.paused').isVisible()) ? [await text('.paused .pt'), await text('.paused .tt')] : null;
 }
 
 function settle() {

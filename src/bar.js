@@ -1,6 +1,6 @@
 // DemoTime dev bar. The proxy injects this file into each HTML page as an ES module.
 // It uses the screen specs whose `match` wins for the current URL path (see match.js) and gives an Inspect mode.
-import { filesFor } from './match.js';
+import { filesFor, routeOf } from './match.js';
 import { EASE_IN, EASE_OUT, GLIDE, POP, place, reduced, viewport } from './motion.js';
 import { checkTours, createOnboarding } from './onboarding.js';
 import { checkStates, createStates } from './states.js';
@@ -104,7 +104,7 @@ function start() {
 
   const { host, bar, pill, name, modes, inspectButton, onboardingButton, statesButton, simTag, summary, unresolved, slot, statesSlot, card, ring, boxes } = mount();
   const modeButtons = { inspect: inspectButton, onboarding: onboardingButton, states: statesButton };
-  const onboarding = createOnboarding({ bar, slot, modeButton: onboardingButton, setGuard, icon, esc, roleChip, isDemo: () => demo, follow, screensOf: (path) => filesFor(allSpecs, path).map((spec) => spec.screen) });
+  const onboarding = createOnboarding({ bar, slot, modeButton: onboardingButton, setGuard, icon, esc, roleChip, isDemo: () => demo, follow, screensOf: (route) => filesFor(allSpecs, route).map((spec) => spec.screen) });
   const states = createStates({ bar, slot: statesSlot, tag: simTag, setGuard, otherMode: () => mode === 'onboarding', follow, icon, esc });
 
   const pageHandlers = {
@@ -143,7 +143,7 @@ function start() {
       // A bar that restoreOpen opened shows its counts also when no spec has content to watch.
       else recheck();
       // A guided tour from the page before goes on here: the bar opens by itself, with Onboarding on.
-      const page = pageTours(filesFor(allSpecs, location.pathname));
+      const page = pageTours(filesFor(allSpecs, routeOf(location)));
       if (onboarding.waiting(page.list, page.names)) {
         setOpen(true);
         setMode('onboarding');
@@ -282,8 +282,8 @@ function start() {
     setMode(null);
   }
 
-  // Onboarding's press guard: { blockAll, allows, pressing(e), open(), sends() }, or null to remove it.
-  // sends() (optional): a page script sends a form with form.submit().
+  // Onboarding's press guard: { blockAll, allows, pressing(e), open(), sends(), blocked() }, or null to remove it.
+  // sends() (optional): a page script sends a form with form.submit(). blocked() (optional): a click was stopped.
   function setGuard(next) {
     const was = Boolean(guard);
     guard = next;
@@ -320,9 +320,11 @@ function start() {
   function onGuardPress(e) {
     // open(): in demo mode, at a send step, the person fills in the page and presses its Next.
     if (fromBar(e) || guard.pressing(e) || guard.open()) return;
-    if (guard.blockAll()) return block(e);
     const entry = entryFor(e);
-    if (entry && !guard.allows(entry)) block(e);
+    if (!guard.blockAll() && (!entry || guard.allows(entry))) return;
+
+    block(e);
+    if (e.type === 'click') guard.blocked?.();
   }
 
   // A guided tour stops the page handlers of a field that the keyboard changes (for example a select that sends on change).
@@ -539,6 +541,9 @@ function start() {
     // A single-page app can change the path after its last change of the page.
     // shortcut: a browser without the Navigation API sees such a path only at the next change of the page.
     window.navigation?.addEventListener('currententrychange', queueRecheck);
+    // A hash router changes only the hash. These events come in each browser, also when the page does not change.
+    window.addEventListener('hashchange', queueRecheck);
+    window.addEventListener('popstate', queueRecheck);
   }
 
   // A modal dialog is above all z-indexes, and the page outside it does not react. Thus the bar moves into the dialog
@@ -567,8 +572,8 @@ function start() {
     // Counts show only in the open bar, and Inspect needs the open bar. setOpen rechecks on open.
     if (!bar.classList.contains('open')) return;
 
-    // Filter here, not at load: a single-page app changes the path without a reload.
-    pageSpecs = filesFor(allSpecs, location.pathname);
+    // Filter here, not at load: a single-page app changes the path or the hash route without a reload.
+    pageSpecs = filesFor(allSpecs, routeOf(location));
     entries = allEntries.filter((e) => pageSpecs.includes(e.spec));
     visible = new Map();
     for (const entry of entries) {
@@ -669,7 +674,7 @@ function start() {
     const hidden = entries.filter((e) => e.status === 'hidden').length;
     const bad = entries.filter((e) => e.status === 'unresolved');
 
-    const stats = entries.length ? [['ok', `${visible.size} inspectable`]] : [['muted', `no spec for ${location.pathname}`]];
+    const stats = entries.length ? [['ok', `${visible.size} inspectable`]] : [['muted', `no spec for ${routeOf(location)}`]];
     if (hidden) stats.push(['muted', `${hidden} on other tabs`]);
     if (specNote) stats.push(['warn', specNote]);
     summary.innerHTML = stats
@@ -1214,7 +1219,7 @@ function start() {
         <details class="unresolved" hidden><summary></summary><ul></ul></details>
         <div class="ob" hidden></div>
         <div class="st" hidden></div>
-        <span class="simtag" tabindex="0" aria-describedby="dt-sim-tt" hidden><i class="sd"></i>Simulated<span class="tt" id="dt-sim-tt" role="tooltip">A simulated state is on. Reset to see the real page.</span></span>
+        <span class="simtag" tabindex="0" aria-describedby="dt-sim-tt" hidden><i class="sd"></i>Simulated<span class="tt" id="dt-sim-tt" role="tooltip">A simulated state is on. Clicks on annotated parts are paused. Reset to see the real page.</span></span>
       </div>`;
     // On <html>, not <body>: some pages replace the whole body.
     document.documentElement.append(host);

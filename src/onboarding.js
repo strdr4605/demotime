@@ -1,5 +1,6 @@
 // DemoTime Onboarding: the tours of a screen, step by step. Explore (free roam) or Guided (a tour with a soft dim).
 // The functions before createOnboarding have no DOM access at import time, so Node tests can import this file.
+import { routeOf } from './match.js';
 import { EASE_IN, EASE_OUT, FLY, GLIDE, POP, cancelAll, clamp, mover, place, reduced, viewport } from './motion.js';
 
 const ID = /^[A-Za-z0-9-]+$/;
@@ -146,12 +147,13 @@ export function isPressEvent(pressed, e) {
   return pressed !== null && e.composedPath().includes(pressed);
 }
 
-// The tour may open only a plain link to another page, in this tab.
+// The tour may open only a plain link to another page, in this tab. A link to a hash route ("#/garage") is such a
+// link: a hash router shows another page for it. A link to an anchor ("#top") is not.
 export function isPageLink(el) {
   if (el.localName !== 'a') return false;
   const href = (el.getAttribute('href') ?? '').trim();
   const target = (el.getAttribute('target') ?? '').toLowerCase();
-  if (href === '' || href.startsWith('#') || el.hasAttribute?.('download') || (target !== '' && target !== '_self')) return false;
+  if (href === '' || (href.startsWith('#') && !href.startsWith('#/')) || el.hasAttribute?.('download') || (target !== '' && target !== '_self')) return false;
   // Parse as the browser does (it drops tabs and control characters), so a hidden "javascript:" shows as its protocol.
   let url, base;
   try {
@@ -236,7 +238,8 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   let tours = [];
   let entries = [];
   let here = []; // the screen names of this page
-  let path = location.pathname; // the path that `here` belongs to
+  let path = routeOf(location); // the route that `here` belongs to: the path, with the hash route if there is one
+  let pathname = location.pathname; // the path alone, without the hash route
   let routed = false; // a single-page app changed the route: the referrer is not the page before any more
   let problems = [];
   let jobUid = null; // the tour in the bar
@@ -266,9 +269,13 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   function update(nextTours, nextEntries, names) {
     tours = nextTours;
     entries = nextEntries;
-    const moved = location.pathname !== path;
+    const moved = routeOf(location) !== path;
+    // A hash route that the same spec files match, on the same path, is the same page: a tab with a hash link opened.
+    // The tour then keeps its step and its wait for the part. A step that left the page itself always goes on.
+    const samePage = location.pathname === pathname && names.join('\n') === here.join('\n') && leaving === null && !sent && tour?.sendClicked !== tour?.i;
     if (moved) routed = true;
-    path = location.pathname;
+    path = routeOf(location);
+    pathname = location.pathname;
     here = names;
     problems = tours.flatMap((t) => {
       const out = [];
@@ -283,7 +290,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     if (!on || !tours.length) return;
     // A new page: a tour of the old page ends.
     if (tour && !tours.some((t) => t.uid === jobUid)) finish(false, true);
-    if (tour && moved) changeRoute();
+    if (tour && moved && !samePage) changeRoute();
     const auto = pickAuto();
     if (auto !== autoUid) {
       autoUid = auto;
@@ -330,7 +337,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     window.addEventListener('pagehide', onPageHide, { signal });
     window.addEventListener('submit', onSubmit, { signal });
     window.addEventListener('click', onSendClick, { signal, capture: true });
-    setGuard({ blockAll: () => tour !== null, allows: allowsPress, pressing: (e) => isPressEvent(pressed, e), open: sending, sends: onSend });
+    setGuard({ blockAll: () => tour !== null, allows: allowsPress, pressing: (e) => isPressEvent(pressed, e), open: sending, sends: onSend, blocked: tellPaused });
     autoUid = pickAuto();
     jobUid = autoUid;
     markType();
@@ -448,7 +455,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     let path = '';
     try {
       const url = new URL(before);
-      if (url.origin === location.origin) path = url.pathname;
+      if (url.origin === location.origin) path = routeOf(url);
     } catch {
       // No page before, or a page of a different site.
     }
@@ -539,7 +546,25 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   function controlsHtml() {
     return `<button class="job" aria-haspopup="true" aria-expanded="false">${icon('route')}<span class="jn"></span>${icon('chevron', 'up')}</button>
       <div class="type" role="radiogroup" aria-label="Onboarding type"><span class="thumb" aria-hidden="true"></span><button role="radio" data-type="explore">Explore</button><button role="radio" data-type="guided">Guided</button></div>
-      <div class="mid"></div>`;
+      <div class="mid"></div>
+      <span class="paused" tabindex="0" role="status" aria-describedby="dt-paused-tt">${icon('cursor')}<span class="pt"></span><span class="tt" id="dt-paused-tt" role="tooltip"></span></span>`;
+  }
+
+  // Tells which clicks the guard stops now. At an open send step it stops none, so the tag goes.
+  function updatePaused() {
+    const tag = slot.querySelector('.paused');
+    tag.hidden = sending();
+    tag.querySelector('.pt').textContent = tour ? 'Page paused' : 'Annotated parts paused';
+    tag.querySelector('.tt').textContent = tour
+      ? 'Clicks on the page are paused during the tour.'
+      : 'Clicks on annotated parts are paused. Turn Onboarding off to use the page.';
+  }
+
+  // The guard stopped a click: the full text shows for a moment, so the person sees why nothing happened.
+  function tellPaused() {
+    const tip = slot.querySelector('.paused .tt');
+    cancelAll(tip);
+    tip.animate([{ opacity: 1, transform: 'none' }, { opacity: 1, transform: 'none', offset: 0.9 }, {}], { duration: 2500 });
   }
 
   function setType(next) {
@@ -616,6 +641,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     midAc = new AbortController();
     const signal = midAc.signal;
     shape = shapeOf(t);
+    updatePaused();
     flash = null;
     layer.replaceChildren();
     if (!tour) clearStep();
@@ -1121,6 +1147,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
   function updateStat(t) {
     const stat = slot.querySelector('.tstat');
     if (stat && tour) stat.innerHTML = `<b>Step ${tour.i + 1}</b> of ${t.steps.length}`;
+    updatePaused();
   }
 
   // The tour clicks the tab itself: a small press, then a real click that the guard lets through.
@@ -1206,6 +1233,7 @@ export function createOnboarding({ bar, slot, modeButton, setGuard, icon, esc, r
     const t = J();
     const my = ++token;
     tour = null;
+    updatePaused();
     leaving = null;
     drop();
     unframe();
@@ -1408,6 +1436,15 @@ const STYLES = `
   .type button[aria-checked="true"], .mseg button[aria-checked="true"] { color: var(--ink); font-weight: 600; }
   .type .thumb, .mseg .thumb { position: absolute; top: 2px; bottom: 2px; border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, 0.16), 0 0 0 1px rgba(16, 24, 40, 0.04); }
   .mid { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+  .paused { position: relative; display: inline-flex; align-items: center; gap: 5px; flex: none; height: 22px; padding: 0 8px 0 6px; border-radius: 999px; background: var(--wash); border: 1px solid var(--edge); color: var(--text); font-size: 11.5px; font-weight: 600; cursor: default; }
+  .paused svg { width: 13px; height: 13px; }
+  .paused .tt { position: absolute; right: 0; bottom: calc(100% + 10px); width: 240px; padding: 7px 10px; border-radius: 8px; background: rgba(27, 31, 36, 0.92); color: #fff; font-size: 12px; font-weight: 400; line-height: 1.4; white-space: normal; opacity: 0; transition: opacity 0.15s; pointer-events: none; }
+  .paused:hover .tt, .paused:focus-visible .tt { opacity: 1; }
+  /* A narrow window needs the space for the steps: only the icon stays. */
+  @media (max-width: 1150px) {
+    .paused { padding: 0 4px; }
+    .paused .pt { display: none; }
+  }
   .hint { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
   .soft { padding: 3px 12px 3px 9px; font-weight: 600; color: var(--accent); background: var(--accent-wash); flex: none; }
   .soft svg { width: 13px; height: 13px; }

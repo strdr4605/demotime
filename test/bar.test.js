@@ -337,6 +337,52 @@ test('the name shows when config.json or screens.json fails', async (t) => {
   }
 });
 
+// --- Hash routes
+
+test('2 hash screens: only the notes of the current hash route count, and a change of the hash switches them', async (t) => {
+  const files = {
+    budget: { screen: 'budget', match: '/#/budget', annotations: { save: { selector: '#save', does: 'Saves the budget.' }, go: { selector: '[name=go]', does: 'Searches.' } } },
+    garage: { screen: 'garage', match: '/#/garage', annotations: { word: { selector: '[name=q]', does: 'Takes a car name.' }, lift: { selector: '#lift', does: 'Lifts the car.' } } },
+  };
+  const p = await openWith(t, files, '/#/budget');
+  assert.equal(await p.text('.summary'), '2 inspectable');
+  assert.equal(await p.locator('.unresolved').isVisible(), false);
+  await p.hover('#save');
+  assert.match(await p.text('.card'), /Saves the budget\./);
+  await p.page.keyboard.press('Escape');
+
+  // Only the hash changes: no page load, no pushState, no change of the DOM.
+  await hash('#/garage', p);
+  assert.equal(await p.text('.summary'), '1 inspectable');
+  assert.deepEqual(await p.problems(), ['lift #lift']);
+
+  // The query string of the hash route is not part of the route.
+  await hash('#/budget?month=2', p);
+  assert.equal(await p.text('.summary'), '2 inspectable');
+  assert.equal(await p.locator('.unresolved').isVisible(), false);
+
+  await hash('#/cars', p);
+  assert.equal(await p.text('.summary'), 'no spec for /#/cars');
+  await hash('#top', p);
+  assert.equal(await p.text('.summary'), 'no spec for /');
+  assert.deepEqual(p.errors, []);
+});
+
+test('a file without "#" shows on each hash route that has no file of its own', async (t) => {
+  const files = {
+    shell: { screen: 'shell', match: '/', annotations: { approve: { selector: '#approve', does: 'Approves.' } } },
+    budget: { screen: 'budget', match: '/#/budget', annotations: { save: { selector: '#save', does: 'Saves.' }, go: { selector: '[name=go]', does: 'Searches.' } } },
+  };
+  const p = await openWith(t, files, '/#/cars');
+  assert.equal(await p.text('.summary'), '1 inspectable');
+  await hash('#/budget', p);
+  assert.equal(await p.text('.summary'), '2 inspectable');
+  await hash('', p);
+  assert.equal(await p.text('.summary'), '1 inspectable');
+  await p.page.goBack();
+  await p.locator('.summary', { hasText: '2 inspectable' }).waitFor();
+});
+
 // --- Helpers
 
 // A new page behind its own proxy, with the bar collapsed. `routes`: file name below /__demotime/ to a Playwright route handler.
@@ -410,6 +456,12 @@ async function route(to, tab = page) {
     document.body.append(document.createElement('div'));
   }, to);
   await tab.evaluate(() => new Promise(requestAnimationFrame));
+}
+
+// A change of the hash only, as a click on a link of a hash router does. The bar checks the page in the next frame.
+async function hash(to, p) {
+  await p.page.evaluate((h) => (location.hash = h), to);
+  await p.page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
 
 async function inspect(on) {
